@@ -2,162 +2,83 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useI18n } from "../lib/useI18n";
-import { getResource, pick } from "../data/catalog";
-import { formatDateTime, formatTimeRange } from "../lib/dates";
-import { getOrderRange } from "../lib/availability";
-import Icon from "../components/Icon";
-import {
-  Button,
-  ConfirmDialog,
-  EmptyState,
-  ResourceImage,
-  StatusBadge,
-  Tabs,
-  useToast,
-} from "../components/ui";
-
-const FILTERS = [
-  { value: "all", label: "Todas" },
-  { value: "pending", label: "Pendientes" },
-  { value: "active", label: "Activas" },
-  { value: "history", label: "Historial" },
-];
-
-function matchesFilter(order, filter) {
-  if (filter === "all") return true;
-  if (filter === "pending") return order.status === "pending";
-  if (filter === "active") return ["approved", "in_progress"].includes(order.status);
-  return ["returned", "rejected", "cancelled"].includes(order.status);
-}
-
-export function canCancelOrder(order) {
-  if (!["pending", "approved"].includes(order.status)) return false;
-  const range = getOrderRange(order);
-  if (!range) return false;
-  return range.start.getTime() - Date.now() >= 60 * 60 * 1000;
-}
+import { pick } from "../data/catalog";
+import { formatTimeRange } from "../lib/dates";
+import { EmptyState, StatusBadge } from "../components/ui";
 
 export default function MyReservations() {
-  const { state, currentUser, cancelOrder } = useStore();
+  const { state, currentUser } = useStore();
   const { t, lang } = useI18n();
-  const { toast } = useToast();
   const navigate = useNavigate();
-  const [filter, setFilter] = useState("all");
-  const [cancelTarget, setCancelTarget] = useState(null);
+  const [tab, setTab] = useState("active");
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
 
-  const orders = useMemo(() => {
-    return state.orders
-      .filter((order) => order.userId === currentUser?.id)
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }, [state.orders, currentUser?.id]);
+  const orders = useMemo(
+    () =>
+      state.orders
+        .filter((order) => order.userId === currentUser?.id)
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+    [state.orders, currentUser?.id]
+  );
 
-  const filtered = orders.filter((order) => matchesFilter(order, filter));
-  const counts = {
-    all: orders.length,
-    pending: orders.filter((order) => order.status === "pending").length,
-    active: orders.filter((order) => ["approved", "in_progress"].includes(order.status)).length,
-    history: orders.filter((order) => ["returned", "rejected", "cancelled"].includes(order.status)).length,
-  };
-
-  function handleCancel() {
-    if (!cancelTarget) return;
-    const result = cancelOrder(cancelTarget.id);
-    setCancelTarget(null);
-    if (!result.ok) {
-      if (result.error === "too-late") toast(t("Ya no puedes cancelar: faltan menos de 60 minutos para el retiro."), "error");
-      else toast(t("La cancelación ya no está disponible para esta reserva."), "error");
-      return;
-    }
-    toast(t("Reserva cancelada. Los ítems quedaron libres."));
-  }
+  const active = orders.filter((order) => ["pending", "approved", "in_progress"].includes(order.status));
+  const history = orders.filter((order) => ["returned", "rejected", "cancelled"].includes(order.status));
+  const visible = tab === "active" ? active : history;
 
   return (
-    <div className="page page-reservations">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">{t("Mis reservas")}</p>
-          <h1>{t("Mis reservas")}</h1>
-          <p className="section-subtitle">{t("Consulta el estado de tus solicitudes y cancela si aún estás a tiempo.")}</p>
-        </div>
-        <Button icon="plus" onClick={() => navigate("/reservar")}>{t("Nueva solicitud")}</Button>
+    <div className="f-reservations-page">
+      <div className="f-container f-reservations-tabs">
+        <button type="button" className={tab === "active" ? "is-active" : ""} onClick={() => setTab("active")}>
+          {t("Activas y pendientes ({n})", { n: active.length })}
+        </button>
+        <button type="button" className={tab === "history" ? "is-active" : ""} onClick={() => setTab("history")}>
+          {t("Historial ({n})", { n: history.length })}
+        </button>
       </div>
 
-      <Tabs
-        items={FILTERS.map((item) => ({ ...item, label: t(item.label), count: counts[item.value] }))}
-        value={filter}
-        onChange={setFilter}
-        className="reservation-tabs"
-      />
+      <div className="f-container f-reservations-body">
+        <h1 className="f-h1">{t("Mis reservas")}</h1>
 
-      {filtered.length ? (
-        <div className="reservation-list">
-          {filtered.map((order) => {
-            const cancellable = canCancelOrder(order);
-            return (
-              <article className="reservation-card" key={order.id}>
-                <div className="reservation-card-head">
-                  <div className="reservation-code">
-                    <span>{t("Orden")}</span>
-                    <strong className="mono">{order.id}</strong>
-                  </div>
+        {visible.length ? (
+          <div className="f-reservations-grid">
+            {visible.map((order) => (
+              <button
+                type="button"
+                className="f-card f-reservation-card"
+                key={order.id}
+                onClick={() => navigate(`/mis-reservas/${order.id}`)}
+              >
+                <div className="f-reservation-head">
+                  <strong className="f-mono">{order.id}</strong>
                   <StatusBadge status={order.status} />
                 </div>
-                <div className="reservation-card-body">
-                  <div className="reservation-thumbs">
-                    {order.items.slice(0, 3).map((item) => (
-                      <ResourceImage key={item.id} resource={getResource(item.resourceId)} className="reservation-thumb" />
-                    ))}
-                    {order.items.length > 3 ? <span className="reservation-more">+{order.items.length - 3}</span> : null}
-                  </div>
-                  <div className="reservation-info">
-                    <div className="reservation-range">
-                      <Icon name="calendar" size={17} />
-                      <strong>{formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}</strong>
-                    </div>
-                    <p className="reservation-item-names">
-                      {order.items.map((item) => pick(item.name, lang)).join(" · ")}
-                    </p>
-                    <span className="reservation-created">
-                      {t("Enviada")} {formatDateTime(order.createdAt, lang)}
-                    </span>
-                  </div>
-                </div>
-                <div className="reservation-card-foot">
-                  <div className="reservation-actions">
-                    {cancellable ? (
-                      <Button variant="ghost" size="sm" onClick={() => setCancelTarget(order)}>{t("Cancelar reserva")}</Button>
-                    ) : null}
-                    <Button variant="secondary" size="sm" iconRight="arrowRight" onClick={() => navigate(`/mis-reservas/${order.id}`)}>
-                      {t("Ver detalle")}
-                    </Button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <EmptyState
-          icon="clipboard"
-          title={orders.length ? t("No hay reservas en este filtro.") : t("Todavía no tienes reservas")}
-          text={orders.length ? t("Cambia el filtro para ver otras reservas.") : t("Cuando envíes una solicitud, aparecerá aquí con su estado.")}
-          action={!orders.length ? <Button icon="calendar" onClick={() => navigate("/reservar")}>{t("Nueva solicitud")}</Button> : null}
-        />
-      )}
-
-      <ConfirmDialog
-        open={Boolean(cancelTarget)}
-        onClose={() => setCancelTarget(null)}
-        onConfirm={handleCancel}
-        title={t("¿Cancelar la reserva?")}
-        text={t("La reserva se cancelará y los ítems quedarán libres. Esta acción no se puede deshacer.")}
-        confirmLabel={t("Sí, cancelar")}
-        tone="danger"
-      />
+                <p className="f-reservation-items">
+                  {order.items.map((item) => `${pick(item.name, lang)} ${item.unitLabel}`).join(" + ")}
+                </p>
+                <p className="f-reservation-range f-mono">
+                  {formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}
+                </p>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon="clipboard"
+            title={orders.length ? t("No hay reservas en este filtro.") : t("Todavía no tienes reservas")}
+            text={orders.length ? t("Cambia la pestaña para ver otras reservas.") : t("Cuando envíes una solicitud, aparecerá aquí con su estado.")}
+            action={
+              !orders.length ? (
+                <button type="button" className="f-btn f-btn-red" onClick={() => navigate("/catalogo")}>
+                  {t("Explorar catálogo")}
+                </button>
+              ) : null
+            }
+          />
+        )}
+      </div>
     </div>
   );
 }

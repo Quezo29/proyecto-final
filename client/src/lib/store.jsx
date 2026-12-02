@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createSeedState } from "../data/seed";
-import { CATEGORIES, getResource, getUnit, setRuntimeResources } from "../data/catalog";
+import { CATEGORIES, RESOURCES, getResource, getUnit, setRuntimeResources } from "../data/catalog";
 import {
   MAX_CART_AGE_MS,
   addDaysISO,
@@ -28,11 +28,37 @@ function hydrateState() {
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.version !== 1) return createSeedState();
     // Completa estructuras nuevas sin perder datos del usuario.
+    const seed = createSeedState();
+    const savedResources = parsed.resources || seed.resources;
+    const savedById = new Map(savedResources.map((resource) => [resource.id, resource]));
+    const defaultsById = new Map(RESOURCES.map((resource) => [resource.id, resource]));
+    // Agrega recursos nuevos del catálogo sin perder unidades o ediciones del panel
+    // y completa imágenes/componentes que falten en estados ya guardados.
+    const resources = [
+      ...savedResources.map((resource) => {
+        const defaults = defaultsById.get(resource.id);
+        if (!defaults) return resource;
+        return {
+          ...resource,
+          image: resource.image || defaults.image,
+          gallery: resource.gallery || defaults.gallery,
+          components: resource.components || defaults.components,
+        };
+      }),
+      ...RESOURCES.filter((resource) => !savedById.has(resource.id)),
+    ];
     return {
-      ...createSeedState(),
+      ...seed,
       ...parsed,
+      resources,
+      // Renombra el correo del estudiante demo en estados ya guardados.
+      users: (parsed.users || seed.users).map((user) =>
+        user.id === "u-ricardo" && user.email === "ricardo.quezada@estud.usfq.edu.ec"
+          ? { ...user, email: "rquezada@estud.usfq.edu.ec" }
+          : user
+      ),
       cart: parsed.cart || { items: [], note: "", updatedAt: null },
-      draftRange: parsed.draftRange || createSeedState().draftRange,
+      draftRange: parsed.draftRange || seed.draftRange,
     };
   } catch {
     return createSeedState();
@@ -182,7 +208,7 @@ export function StoreProvider({ children }) {
   const demoLogin = useCallback(
     (role = "student") => {
       const email =
-        role === "admin" ? "bodega@usfq.edu.ec" : "ricardo.quezada@estud.usfq.edu.ec";
+        role === "admin" ? "bodega@usfq.edu.ec" : "rquezada@estud.usfq.edu.ec";
       return login({ email, password: "demo1234", view: role });
     },
     [login]

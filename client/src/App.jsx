@@ -4,26 +4,26 @@ import { useStore } from "./lib/store";
 import { useI18n } from "./lib/useI18n";
 import { StudentLayout, AdminLayout } from "./components/Layout";
 import Login from "./pages/Login";
-import BookingDates from "./pages/BookingDates";
+import Home from "./pages/Home";
 import Catalog from "./pages/Catalog";
+import ResourceDetail from "./pages/ResourceDetail";
 import Cart from "./pages/Cart";
 import Confirmation from "./pages/Confirmation";
 import MyReservations from "./pages/MyReservations";
 import ReservationDetail from "./pages/ReservationDetail";
-import AdminDashboard from "./pages/admin/Dashboard";
 import AdminRequests from "./pages/admin/Requests";
 import AdminRequestDetail from "./pages/admin/RequestDetail";
 import AdminInventory from "./pages/admin/Inventory";
 import AdminUsers from "./pages/admin/Users";
 import AdminReports from "./pages/admin/Reports";
-import { Button, EmptyState } from "./components/ui";
+import { Button } from "./components/ui";
 import { LogoMark } from "./components/Icon";
 
 function RequireStudent({ children }) {
   const { currentUser, state } = useStore();
   if (!currentUser) return <Navigate to="/login" replace />;
   if (currentUser.role === "admin" && state.session.view === "admin") {
-    return <Navigate to="/admin" replace />;
+    return <Navigate to="/admin/solicitudes" replace />;
   }
   return children;
 }
@@ -31,14 +31,14 @@ function RequireStudent({ children }) {
 function RequireAdmin({ children }) {
   const { currentUser, isAdminView } = useStore();
   if (!currentUser) return <Navigate to="/login" replace />;
-  if (!isAdminView) return <Navigate to="/reservar" replace />;
+  if (!isAdminView) return <Navigate to="/inicio" replace />;
   return children;
 }
 
 function HomeRedirect() {
   const { currentUser, isAdminView } = useStore();
   if (!currentUser) return <Navigate to="/login" replace />;
-  return <Navigate to={isAdminView ? "/admin" : "/reservar"} replace />;
+  return <Navigate to={isAdminView ? "/admin/solicitudes" : "/inicio"} replace />;
 }
 
 function NotFound() {
@@ -54,7 +54,7 @@ function NotFound() {
         <Button
           icon="home"
           onClick={() => {
-            window.location.hash = currentUser ? (isAdminView ? "#/admin" : "#/reservar") : "#/login";
+            window.location.hash = currentUser ? (isAdminView ? "#/admin/solicitudes" : "#/inicio") : "#/login";
           }}
         >
           {t("Volver al inicio")}
@@ -76,12 +76,14 @@ export default function App() {
           </RequireStudent>
         }
       >
-        <Route path="/reservar" element={<BookingDates />} />
+        <Route path="/inicio" element={<Home />} />
         <Route path="/catalogo" element={<Catalog />} />
+        <Route path="/catalogo/:resourceId" element={<ResourceDetail />} />
         <Route path="/carrito" element={<Cart />} />
         <Route path="/solicitud/enviada/:id" element={<Confirmation />} />
         <Route path="/mis-reservas" element={<MyReservations />} />
         <Route path="/mis-reservas/:id" element={<ReservationDetail />} />
+        <Route path="/reservar" element={<Navigate to="/catalogo" replace />} />
       </Route>
       <Route
         path="/admin"
@@ -91,9 +93,11 @@ export default function App() {
           </RequireAdmin>
         }
       >
-        <Route index element={<AdminDashboard />} />
-        <Route path="solicitudes" element={<AdminRequests />} />
-        <Route path="solicitudes/:id" element={<AdminRequestDetail />} />
+        <Route index element={<Navigate to="/admin/solicitudes" replace />} />
+        <Route path="solicitudes" element={<AdminRequests />}>
+          <Route index element={<AdminRequestDetail />} />
+          <Route path=":id" element={<AdminRequestDetail />} />
+        </Route>
         <Route path="inventario" element={<AdminInventory />} />
         <Route path="usuarios" element={<AdminUsers />} />
         <Route path="reportes" element={<AdminReports />} />

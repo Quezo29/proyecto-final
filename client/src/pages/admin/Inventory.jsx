@@ -1,25 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useStore } from "../../lib/store";
 import { useI18n } from "../../lib/useI18n";
 import { CATEGORIES, pick } from "../../data/catalog";
-import { formatTimeRange, validateRange } from "../../lib/dates";
-import { getResourceAvailability, getUnitReservations } from "../../lib/availability";
+import { validateRange } from "../../lib/dates";
+import { getResourceAvailability } from "../../lib/availability";
 import Icon from "../../components/Icon";
-import {
-  Badge,
-  Button,
-  EmptyState,
-  Field,
-  IconButton,
-  Input,
-  Modal,
-  ResourceImage,
-  SearchInput,
-  Select,
-  StatusBadge,
-  Tabs,
-  useToast,
-} from "../../components/ui";
+import { Field, Input, Modal, ResourceImage, Select, useToast } from "../../components/ui";
 
 const UNIT_STATUSES = [
   { value: "available", label: "Disponible" },
@@ -28,85 +14,20 @@ const UNIT_STATUSES = [
   { value: "lost", label: "Extraviado" },
 ];
 
-function UnitRow({ resource, unit, orders, range, setUnitStatus, toast, t, lang }) {
-  const [status, setStatus] = useState(unit.status);
-  const [saving, setSaving] = useState(false);
-  const reservations = getUnitReservations(resource.id, unit.id, orders);
-  const hasActiveReservations = reservations.some((order) => {
-    const rangeOrder = order.fromDate && order.toDate;
-    return rangeOrder && `${order.toDate}T${order.toTime}` >= new Date().toISOString().slice(0, 16);
-  });
-
-  useEffect(() => {
-    setStatus(unit.status);
-  }, [unit.status]);
-
-  function save() {
-    setSaving(true);
-    window.setTimeout(() => {
-      const result = setUnitStatus(resource.id, unit.id, status);
-      setSaving(false);
-      if (!result.ok) {
-        toast(
-          result.error === "active-reservations"
-            ? t("No se puede cambiar el estado de una unidad con reservas activas.")
-            : t("Ocurrió un error. Inténtalo de nuevo."),
-          "error"
-        );
-        setStatus(unit.status);
-        return;
-      }
-      toast(t("Estado de la unidad actualizado."));
-    }, 250);
-  }
-
-  return (
-    <div className="unit-admin-row">
-      <div className="unit-admin-head">
-        <span className="unit-admin-label mono">{unit.label}</span>
-        <StatusBadge status={unit.status} />
-      </div>
-      <div className="unit-admin-controls">
-        <Select
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-          aria-label={t("Estado de la unidad")}
-          disabled={hasActiveReservations}
-        >
-          {UNIT_STATUSES.map((option) => (
-            <option key={option.value} value={option.value}>{t(option.label)}</option>
-          ))}
-        </Select>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={save}
-          loading={saving}
-          disabled={status === unit.status || hasActiveReservations}
-        >
-          {t("Guardar estado")}
-        </Button>
-      </div>
-      {reservations.length ? (
-        <div className="unit-admin-reservations">
-          <span>{t("Reservas de esta unidad")}</span>
-          <ul>
-            {reservations.slice(0, 4).map((order) => (
-              <li key={order.id}>
-                <strong className="mono">{order.id}</strong>
-                <span>{formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="unit-admin-empty">{t("Sin reservas para esta unidad.")}</p>
-      )}
-      {hasActiveReservations ? (
-        <p className="unit-admin-warning"><Icon name="alert" size={15} /> {t("No se puede cambiar el estado de una unidad con reservas activas.")}</p>
-      ) : null}
-    </div>
-  );
+function emptyForm(kind = "equipment") {
+  return {
+    kind,
+    nameEs: "",
+    nameEn: "",
+    categoryKey: kind === "space" ? "espacios" : "camaras",
+    descriptionEs: "",
+    descriptionEn: "",
+    units: 1,
+    capacity: 8,
+    location: "",
+    soloProfesores: false,
+    extendedHours: false,
+  };
 }
 
 export default function Inventory() {
@@ -115,55 +36,34 @@ export default function Inventory() {
   const { toast } = useToast();
   const [tab, setTab] = useState("equipment");
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
   const [unitResourceId, setUnitResourceId] = useState(null);
-  const unitResource = useMemo(
-    () => state.resources.find((resource) => resource.id === unitResourceId) || null,
-    [state.resources, unitResourceId]
-  );
   const [addOpen, setAddOpen] = useState(false);
   const [addKind, setAddKind] = useState("equipment");
   const [editResource, setEditResource] = useState(null);
   const [form, setForm] = useState(emptyForm("equipment"));
   const [formErrors, setFormErrors] = useState({});
 
-  const rangeValidation = validateRange(state.draftRange, lang);
-  const range = rangeValidation.valid ? rangeValidation : null;
+  const unitResource = useMemo(
+    () => state.resources.find((resource) => resource.id === unitResourceId) || null,
+    [state.resources, unitResourceId]
+  );
 
-  function emptyForm(kind = "equipment") {
-    return {
-      kind,
-      nameEs: "",
-      nameEn: "",
-      categoryKey: kind === "space" ? "espacios" : "camaras",
-      descriptionEs: "",
-      descriptionEn: "",
-      units: 1,
-      capacity: 8,
-      location: "",
-      soloProfesores: false,
-      extendedHours: false,
-    };
-  }
+  const validation = validateRange(state.draftRange, lang);
+  const range = validation.valid ? validation : null;
 
   const resources = useMemo(() => {
     const term = search.trim().toLowerCase();
     return state.resources
       .filter((resource) => resource.kind === tab)
-      .filter((resource) => category === "all" || resource.categoryKey === category)
       .filter((resource) => {
         if (!term) return true;
         return `${resource.name.es} ${resource.name.en} ${resource.category.es}`.toLowerCase().includes(term);
       });
-  }, [state.resources, tab, category, search]);
+  }, [state.resources, tab, search]);
 
-  const categories = useMemo(() => {
-    return Array.from(new Set(state.resources.filter((resource) => resource.kind === tab).map((resource) => resource.categoryKey)));
-  }, [state.resources, tab]);
-
-  function openAdd(kind = tab) {
-    setAddKind(kind);
-    setForm(emptyForm(kind));
+  function openAdd() {
+    setAddKind(tab);
+    setForm(emptyForm(tab));
     setFormErrors({});
     setAddOpen(true);
   }
@@ -213,160 +113,160 @@ export default function Inventory() {
     setEditResource(null);
   }
 
+  function toggle(resource, field) {
+    updateResource(resource.id, { [field]: !resource[field] });
+    toast(t("Recurso actualizado."));
+  }
+
   return (
-    <div className="admin-page">
-      <div className="admin-page-heading">
+    <div className="f-admin-page">
+      <div className="f-admin-title">
         <div>
-          <p className="eyebrow">{t("Panel administrativo")}</p>
-          <h1>{t("Inventario")}</h1>
-          <p className="section-subtitle">{t("Gestiona equipos, espacios, unidades y estados operativos.")}</p>
+          <h1>{t("Inventario y espacios")}</h1>
+          <p>{t("Estados de unidades, permisos y horarios extendidos.")}</p>
         </div>
-        <Button icon="plus" onClick={() => openAdd(tab)}>{t(tab === "equipment" ? "Agregar equipo" : "Agregar espacio")}</Button>
+        <button type="button" className="f-btn f-btn-black" onClick={openAdd}>
+          <Icon name="plus" size={17} />
+          {t(tab === "equipment" ? "Agregar equipo" : "Agregar espacio")}
+        </button>
       </div>
 
-      <div className="admin-toolbar">
-        <Tabs
-          items={[
-            { value: "equipment", label: t("Equipos"), count: state.resources.filter((resource) => resource.kind === "equipment").length },
-            { value: "space", label: t("Espacios"), count: state.resources.filter((resource) => resource.kind === "space").length },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-        <div className="admin-toolbar-right">
-          <SearchInput value={search} onChange={setSearch} placeholder={t("Buscar en inventario")} />
-          <Select value={category} onChange={(event) => setCategory(event.target.value)} aria-label={t("Categoría")}>
-            <option value="all">{t("Todas las categorías")}</option>
-            {categories.map((key) => (
-              <option key={key} value={key}>{pick(CATEGORIES[key], lang)}</option>
-            ))}
-          </Select>
+      <div className="f-filter-bar">
+        <button type="button" className={`f-chip ${tab === "equipment" ? "is-active" : ""}`} onClick={() => setTab("equipment")}>
+          {t("Equipos")} ({state.resources.filter((resource) => resource.kind === "equipment").length})
+        </button>
+        <button type="button" className={`f-chip ${tab === "space" ? "is-active" : ""}`} onClick={() => setTab("space")}>
+          {t("Espacios")} ({state.resources.filter((resource) => resource.kind === "space").length})
+        </button>
+        <div className="f-catalog-search" style={{ marginLeft: "auto" }}>
+          <Icon name="search" size={15} />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("Buscar en inventario")}
+            aria-label={t("Buscar en inventario")}
+          />
         </div>
       </div>
 
       {resources.length ? (
-        <div className="admin-card admin-table-card">
-          <div className="admin-table-wrap">
-            <table className="admin-table inventory-table">
-              <caption className="sr-only">{t("Inventario")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("Modelo")}</th>
-                  <th scope="col">{t("Unidades")}</th>
-                  <th scope="col">{t("Disponibles")}</th>
-                  <th scope="col">{t("Estado")}</th>
-                  <th scope="col">{t("Acciones")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resources.map((resource) => {
-                  const availability = range
-                    ? getResourceAvailability(resource, range, state.orders, { includeHidden: true })
-                    : { availableCount: 0, total: resource.units.length };
-                  const maintenance = resource.units.filter((unit) => unit.status === "maintenance").length;
-                  const damaged = resource.units.filter((unit) => ["damaged", "lost"].includes(unit.status)).length;
-                  return (
-                    <tr key={resource.id}>
-                      <td data-label={t("Modelo")}>
-                        <div className="table-resource">
-                          <ResourceImage resource={resource} className="table-resource-image" />
-                          <div>
-                            <strong>{pick(resource.name, lang)}</strong>
-                            <span>{pick(resource.category, lang)} · {resource.soloProfesores ? t("Solo profesores") : t("Estudiantes y profesores")}</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td data-label={t("Unidades")}><span className="mono">{resource.units.length}</span></td>
-                      <td data-label={t("Disponibles")}>
-                        <span className="inventory-available">{availability.availableCount} / {availability.total}</span>
-                      </td>
-                      <td data-label={t("Estado")}>
-                        <div className="inventory-statuses">
-                          {maintenance ? <Badge tone="warning">{t("Mantenimiento")} {maintenance}</Badge> : null}
-                          {damaged ? <Badge tone="danger">{t("Dañado")} {damaged}</Badge> : null}
-                          {!maintenance && !damaged ? <Badge tone="success">{t("Disponible")}</Badge> : null}
-                        </div>
-                      </td>
-                      <td data-label={t("Acciones")}>
-                        <div className="table-actions">
-                          <Button size="sm" variant="secondary" onClick={() => setUnitResourceId(resource.id)}>
-                            {t("Ver unidades")}
-                          </Button>
-                          <IconButton label={t("Editar")} icon="edit" onClick={() => openEdit(resource)} />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        <div className="f-inventory-grid">
+          {resources.map((resource) => {
+            const availability = range
+              ? getResourceAvailability(resource, range, state.orders, { includeHidden: true })
+              : { availableCount: 0, total: resource.units.length };
+            return (
+              <article className="f-card f-inventory-card" key={resource.id}>
+                <span className="f-inventory-img"><ResourceImage resource={resource} /></span>
+                <div className="f-inventory-body">
+                  <h3>{pick(resource.name, lang)}</h3>
+                  <p>
+                    {pick(resource.category, lang)} · {t("{available} de {total} disponibles", {
+                      available: availability.availableCount,
+                      total: availability.total,
+                    })}
+                  </p>
+
+                  <div className="f-unit-pills">
+                    {resource.units.map((unit) => (
+                      <button
+                        key={unit.id}
+                        type="button"
+                        className={`f-unit-pill ${
+                          unit.status === "maintenance" ? "is-maintenance" : ["damaged", "lost"].includes(unit.status) ? "is-broken" : ""
+                        }`}
+                        onClick={() => setUnitResourceId(resource.id)}
+                        title={unit.status}
+                      >
+                        {unit.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="f-toggle-row">
+                    <button
+                      type="button"
+                      className={`f-toggle ${resource.soloProfesores ? "is-on" : ""}`}
+                      onClick={() => toggle(resource, "soloProfesores")}
+                      aria-pressed={Boolean(resource.soloProfesores)}
+                    >
+                      <Icon name="shield" size={12} />
+                      {t("Solo profesores")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`f-toggle ${resource.extendedHours ? "is-on" : ""}`}
+                      onClick={() => toggle(resource, "extendedHours")}
+                      aria-pressed={Boolean(resource.extendedHours)}
+                    >
+                      <Icon name="clock" size={12} />
+                      {t("Hasta 04:00")}
+                    </button>
+                    <button type="button" className="f-toggle" onClick={() => openEdit(resource)}>
+                      <Icon name="edit" size={12} />
+                      {t("Editar")}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       ) : (
-        <EmptyState
-          icon="box"
-          title={t("No hay recursos con esos filtros.")}
-          action={<Button variant="secondary" onClick={() => { setSearch(""); setCategory("all"); }}>{t("Limpiar filtros")}</Button>}
-        />
+        <div className="f-card f-empty-panel">{t("No hay recursos con esos filtros.")}</div>
       )}
 
       <Modal
         open={Boolean(unitResource)}
         onClose={() => setUnitResourceId(null)}
         title={unitResource ? pick(unitResource.name, lang) : ""}
-        description={unitResource ? pick(unitResource.description, lang) : ""}
+        description={t("Cambia el estado de cada unidad. Una unidad en mantenimiento es visible pero no reservable.")}
         size="lg"
         footer={
           <>
             {unitResource?.kind === "equipment" ? (
-              <Button
-                variant="secondary"
-                icon="plus"
+              <button
+                type="button"
+                className="f-btn f-btn-outline"
                 onClick={() => {
                   const result = addUnit(unitResource.id);
                   if (result.ok) toast(t("Unidad agregada al modelo."));
                 }}
               >
+                <Icon name="plus" size={16} />
                 {t("Agregar unidad")}
-              </Button>
+              </button>
             ) : null}
-            <Button onClick={() => setUnitResourceId(null)}>{t("Cerrar")}</Button>
+            <button type="button" className="f-btn f-btn-black" onClick={() => setUnitResourceId(null)}>{t("Cerrar")}</button>
           </>
         }
       >
         {unitResource ? (
-          <div className="unit-admin">
-            <div className="unit-admin-summary">
-              <ResourceImage resource={unitResource} className="unit-admin-image" />
-              <div>
-                <Badge tone="neutral">{pick(unitResource.category, lang)}</Badge>
-                {unitResource.soloProfesores ? <Badge tone="dark" icon="shield">{t("Solo profesores")}</Badge> : null}
-                <p>
-                  {unitResource.kind === "space"
-                    ? `${unitResource.capacity} ${t("personas")} · ${unitResource.location}`
-                    : t(unitResource.units.length === 1 ? "{n} unidad" : "{n} unidades", { n: unitResource.units.length })}
-                </p>
+          <div style={{ display: "grid", gap: 10 }}>
+            {unitResource.units.map((unit) => (
+              <div
+                key={unit.id}
+                style={{ display: "flex", alignItems: "center", gap: 12, padding: 10, border: "1px solid var(--f-line)", borderRadius: 10 }}
+              >
+                <span className="f-mono" style={{ minWidth: 38, fontWeight: 700 }}>{unit.label}</span>
+                <select
+                  className="f-input"
+                  style={{ minHeight: 38, maxWidth: 200 }}
+                  value={unit.status}
+                  onChange={(event) => {
+                    const result = setUnitStatus(unitResource.id, unit.id, event.target.value);
+                    if (!result.ok) toast(t("No se puede cambiar el estado de una unidad con reservas activas."), "error");
+                    else toast(t("Estado de la unidad actualizado."));
+                  }}
+                >
+                  {UNIT_STATUSES.map((option) => (
+                    <option key={option.value} value={option.value}>{t(option.label)}</option>
+                  ))}
+                </select>
+                <span className="f-status" style={{ marginLeft: "auto" }}>{t(UNIT_STATUSES.find((option) => option.value === unit.status)?.label || unit.status)}</span>
               </div>
-            </div>
-            <div className="unit-admin-list">
-              {unitResource.units.map((unit) => (
-                <UnitRow
-                  key={unit.id}
-                  resource={unitResource}
-                  unit={unit}
-                  orders={state.orders}
-                  range={range}
-                  setUnitStatus={setUnitStatus}
-                  toast={toast}
-                  t={t}
-                  lang={lang}
-                />
-              ))}
-            </div>
-            <p className="unit-admin-hint">
-              <Icon name="info" size={16} />
-              {t("En mantenimiento es visible para estudiantes, pero no reservable.")} {t("Dañado y extraviado solo son visibles para administración.")}
-            </p>
+            ))}
           </div>
         ) : null}
       </Modal>
@@ -378,8 +278,8 @@ export default function Inventory() {
         size="lg"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setAddOpen(false)}>{t("Cancelar")}</Button>
-            <Button onClick={submitAdd}>{t(addKind === "space" ? "Crear espacio" : "Crear equipo")}</Button>
+            <button type="button" className="f-btn f-btn-outline" onClick={() => setAddOpen(false)}>{t("Cancelar")}</button>
+            <button type="button" className="f-btn f-btn-red" onClick={submitAdd}>{t(addKind === "space" ? "Crear espacio" : "Crear equipo")}</button>
           </>
         }
       >
@@ -404,8 +304,8 @@ export default function Inventory() {
         size="lg"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setEditResource(null)}>{t("Cancelar")}</Button>
-            <Button onClick={submitEdit}>{t("Guardar recurso")}</Button>
+            <button type="button" className="f-btn f-btn-outline" onClick={() => setEditResource(null)}>{t("Cancelar")}</button>
+            <button type="button" className="f-btn f-btn-red" onClick={submitEdit}>{t("Guardar recurso")}</button>
           </>
         }
       >

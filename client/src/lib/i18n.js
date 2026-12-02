@@ -746,6 +746,133 @@ Object.assign(EN, {
   "Generado": "Generated",
 });
 
+Object.assign(EN, {
+  // Diseño Figma: estudiante
+  "Inicio": "Home",
+  "Reservar kits": "Book kits",
+  "Explorar catálogo": "Explore catalog",
+  "Ver todo el catálogo": "View full catalog",
+  "Ver y reservar": "View and book",
+  "Selección COCOA": "COCOA selection",
+  "Popular para reservar": "Popular to book",
+  "Bodega COCOA · Universidad San Francisco de Quito": "Bodega COCOA · Universidad San Francisco de Quito",
+  "Reserva equipos y espacios para tu próxima producción": "Book equipment and spaces for your next production",
+  "Encuentra kits listos para rodaje, cámaras, audio y estudios. Consulta disponibilidad antes de enviar tu solicitud.":
+    "Find ready-to-shoot kits, cameras, audio and studios. Check availability before submitting your request.",
+  "Buscar equipos, kits o espacios": "Search equipment, kits or spaces",
+  "{n} recursos disponibles ahora": "{n} resources available now",
+  "Abrir carrito": "Open cart",
+  "Categorías": "Categories",
+  "Kits de producción": "Production kits",
+  "Espacios físicos": "Physical spaces",
+  "Cámaras": "Cameras",
+  "Luces": "Lights",
+  "Panel Administrativo · Bodega COCOA · Lun–Vie 08:30–17:20":
+    "Admin panel · Bodega COCOA · Mon–Fri 08:30–17:20",
+  "Detalle de la solicitud": "Request detail",
+  "Disponibilidad primero": "Availability first",
+  "Horario bodega: lun–vie 08:30 a 17:20. Incluye 30 min de revisión.":
+    "Bodega hours: Mon–Fri 08:30 to 17:20. Includes 30 min for review.",
+  "{available} de {total} disponibles": "{available} of {total} available",
+  "Buscar en el catálogo": "Search the catalog",
+  "Carrito actual": "Current cart",
+  "Horario elegido": "Chosen schedule",
+  "Cambiar horario": "Change schedule",
+  "Tu carrito de reserva": "Your booking cart",
+  "Tu carrito se mantiene guardado durante 1 hora.": "Your cart is saved for 1 hour.",
+  "La orden quedará como Pendiente de aprobación.": "The order will be Pending approval.",
+  "Confirmar solicitud": "Submit request",
+  "Ver carrito ({n})": "View cart ({n})",
+  "Prototipo con datos de demostración": "Prototype with demo data",
+  "Volver al catálogo": "Back to catalog",
+  "No encontramos ese recurso.": "We couldn't find that resource.",
+  "Componentes incluidos en el kit": "Components included in the kit",
+  "Ver imagen {n}": "View image {n}",
+  "Retiro": "Pickup",
+  "Devolución": "Return",
+  "Horario extendido hasta 04:00": "Extended hours until 04:00",
+  "Semestre {n}": "Semester {n}",
+  "Activas y pendientes ({n})": "Active and pending ({n})",
+  "Historial ({n})": "History ({n})",
+  "Ir a Mis reservas": "Go to My reservations",
+  "Cambia la pestaña para ver otras reservas.": "Switch tabs to see other reservations.",
+  "Reservas": "Reservations",
+  "Reservas recientes": "Recent reservations",
+  "Confiabilidad {n}%": "Reliability {n}%",
+  "El comprobante PDF estará disponible en la entrega final.":
+    "The PDF receipt will be available in the final delivery.",
+  "¿Necesitas ayuda?": "Need help?",
+  "Tu cuenta está bloqueada durante 14 días por un incidente activo. No puedes crear nuevas reservas.":
+    "Your account is blocked for 14 days due to an active incident. You cannot create new reservations.",
+  "Acceso a Bodega COCOA": "Bodega COCOA sign in",
+  "Ingresa con tu correo institucional para reservar equipos y espacios de la bodega.":
+    "Sign in with your institutional email to book equipment and spaces from the bodega.",
+  "Contraseña de demostración: {password}": "Demo password: {password}",
+  "Ingresando…": "Signing in…",
+  "Recuperación de acceso simulada. Usa el acceso de demostración.":
+    "Simulated access recovery. Use the demo login.",
+  "Docente": "Faculty",
+  "Admin": "Admin",
+  "Solicitud": "Request",
+  "enviada como": "submitted as",
+  "Espera el correo de Bodega COCOA antes de acudir a retirar.":
+    "Wait for the Bodega COCOA email before coming to pick it up.",
+
+  // Diseño Figma: administración
+  "Inventario y espacios": "Inventory and spaces",
+  "Usuarios e incidentes": "Users and incidents",
+  "Reportes y feriados": "Reports and holidays",
+  "Secciones administrativas": "Admin sections",
+  "Secciones de estudiante": "Student sections",
+  "Solicitudes de reserva": "Reservation requests",
+  "Revisa la disponibilidad y aprueba o rechaza cada solicitud.":
+    "Check availability and approve or reject each request.",
+  "{n} pendientes": "{n} pending",
+  "Lista de solicitudes": "Request list",
+  "Selecciona una solicitud para revisarla.": "Select a request to review it.",
+  "No encontramos esa solicitud.": "We couldn't find that request.",
+  "Solicitud de reserva": "Reservation request",
+  "Ítems solicitados": "Requested items",
+  "Ítems solicitados ({n})": "Requested items ({n})",
+  "Rechazar": "Reject",
+  "Hay unidades no disponibles. Edita el carrito o rechaza la solicitud.":
+    "Some units are unavailable. Edit the cart or reject the request.",
+  "Estados de unidades, permisos y horarios extendidos.":
+    "Unit statuses, permissions and extended hours.",
+  "Cambia el estado de cada unidad. Una unidad en mantenimiento es visible pero no reservable.":
+    "Change each unit's status. A unit under maintenance stays visible but cannot be booked.",
+  "Solo se permiten correos institucionales @usfq.edu.ec.":
+    "Only institutional @usfq.edu.ec emails are allowed.",
+  "Perfiles académicos, confiabilidad y bloqueos de 14 días.":
+    "Academic profiles, reliability and 14-day blocks.",
+  "Crear usuario": "Create user",
+  "Crear cuenta": "Create account",
+  "Guardar usuario": "Save user",
+  "Estudiantes": "Students",
+  "Profesores": "Professors",
+  "Administradores": "Administrators",
+  "Bloquear 14 días": "Block 14 days",
+  "¿Bloquear la cuenta por 14 días?": "Block the account for 14 days?",
+  "{name} no podrá crear nuevas reservas hasta la fecha indicada.":
+    "{name} won't be able to create new reservations until that date.",
+  "Hasta {date}": "Until {date}",
+  "Ocupada": "In use",
+  "Hasta 04:00": "Until 04:00",
+  "Registrar": "Record",
+  "Puntos a descontar": "Points to deduct",
+  "Se descontarán puntos de confiabilidad a {name}.":
+    "Reliability points will be deducted from {name}.",
+  "Ej. Fotografía, Documental": "e.g. Photography, Documentary",
+  "Uso semestral de la bodega y días bloqueados para retiro.":
+    "Semester usage of the bodega and blocked pickup days.",
+  "Órdenes totales": "Total orders",
+  "Exportar CSV": "Export CSV",
+  "Uso por semestre": "Usage by semester",
+  "Feriados y bloqueos": "Holidays and blocks",
+  "No se permiten retiros ni devoluciones en estas fechas.":
+    "No pickups or returns are allowed on these dates.",
+});
+
 function interpolate(text, vars) {
   if (!vars) return text;
   return text.replace(/\{(\w+)\}/g, (match, key) =>

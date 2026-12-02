@@ -31,7 +31,7 @@ export function createSeedState() {
     {
       id: "u-ricardo",
       name: "Ricardo Quezada",
-      email: "ricardo.quezada@estud.usfq.edu.ec",
+      email: "rquezada@estud.usfq.edu.ec",
       role: "student",
       semester: 7,
       subjects: ["Producción Audiovisual", "Documental"],

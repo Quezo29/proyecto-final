@@ -1,15 +1,14 @@
 import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Outlet, useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../../lib/store";
 import { useI18n } from "../../lib/useI18n";
-import { pick } from "../../data/catalog";
-import { formatTimeRange } from "../../lib/dates";
+import { formatDate } from "../../lib/dates";
+import { Avatar } from "../../components/ui";
 import Icon from "../../components/Icon";
-import { Avatar, Button, EmptyState, SearchInput, StatusBadge, Tabs } from "../../components/ui";
 
 const FILTERS = [
-  { value: "all", label: "Todas" },
   { value: "pending", label: "Pendientes" },
+  { value: "all", label: "Todas" },
   { value: "active", label: "Activas" },
   { value: "history", label: "Historial" },
 ];
@@ -21,11 +20,30 @@ function matchesFilter(order, filter) {
   return ["returned", "rejected", "cancelled"].includes(order.status);
 }
 
+const STATUS_LABEL = {
+  pending: "Pendiente",
+  approved: "Aprobada",
+  in_progress: "En curso",
+  returned: "Devuelta",
+  rejected: "Rechazada",
+  cancelled: "Cancelada",
+};
+
+const STATUS_CLASS = {
+  pending: "is-pending",
+  approved: "is-available",
+  in_progress: "is-pending",
+  returned: "is-available",
+  rejected: "is-reserved",
+  cancelled: "is-reserved",
+};
+
 export default function AdminRequests() {
   const { state } = useStore();
   const { t, lang } = useI18n();
   const navigate = useNavigate();
-  const [filter, setFilter] = useState("all");
+  const { id } = useParams();
+  const [filter, setFilter] = useState("pending");
   const [search, setSearch] = useState("");
 
   const orders = useMemo(() => {
@@ -47,89 +65,77 @@ export default function AdminRequests() {
     history: state.orders.filter((order) => ["returned", "rejected", "cancelled"].includes(order.status)).length,
   };
 
+  const pendingCount = state.orders.filter((order) => order.status === "pending").length;
+
   return (
-    <div className="admin-page">
-      <div className="admin-page-heading">
+    <div className="f-admin-page">
+      <div className="f-admin-title">
         <div>
-          <p className="eyebrow">{t("Panel administrativo")}</p>
-          <h1>{t("Solicitudes")}</h1>
-          <p className="section-subtitle">{t("Revisa, edita y decide sobre las órdenes completas.")}</p>
+          <h1>{t("Solicitudes de reserva")}</h1>
+          <p>{t("Revisa la disponibilidad y aprueba o rechaza cada solicitud.")}</p>
         </div>
-        <Button variant="secondary" icon="refresh" onClick={() => setSearch("")}>{t("Limpiar filtros")}</Button>
+        <span className="f-status is-pending">
+          {t("{n} pendientes", { n: pendingCount })}
+        </span>
       </div>
 
-      <div className="admin-toolbar">
-        <Tabs
-          items={FILTERS.map((item) => ({ ...item, label: t(item.label), count: counts[item.value] }))}
-          value={filter}
-          onChange={setFilter}
-        />
-        <SearchInput value={search} onChange={setSearch} placeholder={t("Solicitante o código")} />
-      </div>
-
-      {orders.length ? (
-        <div className="admin-card admin-table-card">
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <caption className="sr-only">{t("Solicitudes")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("Solicitante")}</th>
-                  <th scope="col">{t("Ítems")}</th>
-                  <th scope="col">{t("Horario")}</th>
-                  <th scope="col">{t("Estado")}</th>
-                  <th scope="col">{t("Acciones")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map((order) => {
-                  const user = state.users.find((candidate) => candidate.id === order.userId);
-                  return (
-                    <tr key={order.id}>
-                      <td data-label={t("Solicitante")}>
-                        <div className="table-user">
-                          <Avatar name={user?.name || ""} size="sm" />
-                          <div>
-                            <strong>{user?.name}</strong>
-                            <span className="mono">{order.id}</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td data-label={t("Ítems")}>
-                        <div className="table-items">
-                          <strong>{order.items.length} {order.items.length === 1 ? t("ítem") : t("ítems")}</strong>
-                          <span>{order.items.slice(0, 2).map((item) => pick(item.name, lang)).join(" · ")}{order.items.length > 2 ? "…" : ""}</span>
-                        </div>
-                      </td>
-                      <td data-label={t("Horario")}>
-                        <span className="table-range">{formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}</span>
-                      </td>
-                      <td data-label={t("Estado")}>
-                        <StatusBadge
-                          status={order.status}
-                          label={order.status === "pending" ? t("Pendiente") : undefined}
-                        />
-                      </td>
-                      <td data-label={t("Acciones")}>
-                        <Button size="sm" variant="secondary" onClick={() => navigate(`/admin/solicitudes/${order.id}`)}>
-                          {t("Revisar")}
-                          <Icon name="chevronRight" size={15} />
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      <div className="f-split">
+        <aside className="f-card f-request-list" aria-label={t("Lista de solicitudes")}>
+          <div className="f-request-tabs" role="tablist">
+            {FILTERS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={filter === item.value}
+                className={filter === item.value ? "is-active" : ""}
+                onClick={() => setFilter(item.value)}
+              >
+                {t(item.label)} ({counts[item.value]})
+              </button>
+            ))}
           </div>
-        </div>
-      ) : (
-        <EmptyState
-          icon="search"
-          title={t("No hay solicitudes con esos filtros.")}
-          action={<Button variant="secondary" onClick={() => { setFilter("all"); setSearch(""); }}>{t("Limpiar filtros")}</Button>}
-        />
-      )}
+          <div className="f-request-search">
+            <Icon name="search" size={15} />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={t("Solicitante o código")}
+              aria-label={t("Solicitante o código")}
+            />
+          </div>
+
+          {orders.length ? (
+            orders.map((order) => {
+              const user = state.users.find((candidate) => candidate.id === order.userId);
+              return (
+                <button
+                  key={order.id}
+                  type="button"
+                  className={`f-request-item ${id === order.id ? "is-active" : ""}`}
+                  onClick={() => navigate(`/admin/solicitudes/${order.id}`)}
+                >
+                  <Avatar name={user?.name || ""} size="sm" />
+                  <span className="f-request-item-main">
+                    <strong>{user?.name || "—"}</strong>
+                    <span className="f-mono">{order.id} · {formatDate(order.fromDate, lang)} · {order.fromTime}</span>
+                  </span>
+                  <span className={`f-status ${STATUS_CLASS[order.status] || ""}`}>
+                    {t(STATUS_LABEL[order.status] || order.status)}
+                  </span>
+                </button>
+              );
+            })
+          ) : (
+            <p className="f-request-empty">{t("No hay solicitudes con esos filtros.")}</p>
+          )}
+        </aside>
+
+        <section aria-label={t("Detalle de la solicitud")}>
+          <Outlet />
+        </section>
+      </div>
     </div>
   );
 }

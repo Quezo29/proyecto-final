@@ -2,47 +2,41 @@ import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useI18n } from "../lib/useI18n";
-import Icon, { LogoMark } from "./Icon";
-import { Avatar, Button, ConfirmDialog, IconButton, useToast } from "./ui";
+import Icon from "./Icon";
+import { Avatar, ConfirmDialog, useToast } from "./ui";
 
-function Brand({ onClick, compact = false }) {
-  return (
-    <button type="button" className={`brand ${compact ? "brand-compact" : ""}`} onClick={onClick}>
-      <LogoMark size={compact ? 32 : 38} />
-      <span className="brand-copy">
-        <strong>COCOA</strong>
-        <span>RESERVA</span>
-      </span>
-    </button>
-  );
-}
-
-function LanguageToggle({ className = "" }) {
+function LanguageSwitch({ dark = false }) {
   const { state, setLang } = useStore();
-  const { t } = useI18n();
   return (
-    <button
-      type="button"
-      className={`language-toggle ${className}`}
-      onClick={() => setLang(state.lang === "es" ? "en" : "es")}
-      aria-label={t("Cambiar idioma")}
-    >
-      <Icon name="globe" size={17} />
-      <span className={state.lang === "es" ? "is-active" : ""}>ES</span>
-      <span className="language-sep">/</span>
-      <span className={state.lang === "en" ? "is-active" : ""}>EN</span>
-    </button>
+    <div className={`f-lang ${dark ? "is-dark" : ""}`} role="group" aria-label="Idioma">
+      <button
+        type="button"
+        className={state.lang === "es" ? "is-active" : ""}
+        onClick={() => setLang("es")}
+        aria-pressed={state.lang === "es"}
+      >
+        ES
+      </button>
+      <button
+        type="button"
+        className={state.lang === "en" ? "is-active" : ""}
+        onClick={() => setLang("en")}
+        aria-pressed={state.lang === "en"}
+      >
+        EN
+      </button>
+    </div>
   );
 }
 
-function UserMenu() {
+function AccountMenu({ dark = false, showRole = false }) {
   const { currentUser, logout, switchView, resetDemo, state } = useStore();
   const { t } = useI18n();
+  const { toast } = useToast();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const { toast } = useToast();
   const ref = useRef(null);
-  const navigate = useNavigate();
 
   useEffect(() => {
     function onClick(event) {
@@ -55,46 +49,65 @@ function UserMenu() {
   if (!currentUser) return null;
 
   return (
-    <div className="user-menu" ref={ref}>
-      <button type="button" className="user-chip" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+    <div className={`f-account ${dark ? "is-dark" : ""}`} ref={ref}>
+      <button type="button" className="f-account-button" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
         <Avatar name={currentUser.name} size="sm" />
-        <span className="user-chip-copy">
-          <small>{t("Vista actual")}</small>
-          <strong>{currentUser.name.split(" ")[0]}</strong>
+        <span className="f-account-name">
+          {showRole ? `${currentUser.name} (${t("Admin")})` : currentUser.name.split(" ")[0]}
         </span>
         <Icon name="chevronDown" size={15} />
       </button>
       {open ? (
-        <div className="user-dropdown">
-          <div className="user-dropdown-head">
+        <div className="f-account-menu">
+          <div className="f-account-head">
             <Avatar name={currentUser.name} />
             <div>
               <strong>{currentUser.name}</strong>
               <span>{currentUser.email}</span>
             </div>
           </div>
-          <div className="user-dropdown-role">
-            <span>{t(currentUser.role === "admin" ? "Administrador" : currentUser.role === "professor" ? "Profesor" : "Estudiante")}</span>
-            <span className={`role-dot ${currentUser.role}`} />
+          <div className="f-account-role">
+            {t(currentUser.role === "admin" ? "Administrador" : currentUser.role === "professor" ? "Profesor" : "Estudiante")}
           </div>
-          <div className="dropdown-divider" />
-          {state.session.view === "student" ? (
-            <button type="button" className="dropdown-item" onClick={() => { setOpen(false); switchView("admin"); navigate("/admin"); }}>
-              <Icon name="shield" size={17} />
-              {t("Cambiar a administración")}
-            </button>
-          ) : (
-            <button type="button" className="dropdown-item" onClick={() => { setOpen(false); switchView("student"); navigate("/reservar"); }}>
-              <Icon name="user" size={17} />
-              {t("Cambiar a estudiante")}
-            </button>
-          )}
-          <button type="button" className="dropdown-item" onClick={() => { setOpen(false); setConfirmReset(true); }}>
+          <div className="f-account-divider" />
+          <button
+            type="button"
+            className="f-account-item"
+            onClick={() => {
+              setOpen(false);
+              if (state.session.view === "student") {
+                switchView("admin");
+                navigate("/admin");
+              } else {
+                switchView("student");
+                navigate("/inicio");
+              }
+            }}
+          >
+            <Icon name={state.session.view === "student" ? "shield" : "user"} size={17} />
+            {state.session.view === "student" ? t("Cambiar a administración") : t("Cambiar a estudiante")}
+          </button>
+          <button
+            type="button"
+            className="f-account-item"
+            onClick={() => {
+              setOpen(false);
+              setConfirmReset(true);
+            }}
+          >
             <Icon name="refresh" size={17} />
             {t("Restablecer datos de demostración")}
           </button>
-          <div className="dropdown-divider" />
-          <button type="button" className="dropdown-item dropdown-danger" onClick={() => { setOpen(false); logout(); navigate("/login"); }}>
+          <div className="f-account-divider" />
+          <button
+            type="button"
+            className="f-account-item is-danger"
+            onClick={() => {
+              setOpen(false);
+              logout();
+              navigate("/login");
+            }}
+          >
             <Icon name="logout" size={17} />
             {t("Cerrar sesión")}
           </button>
@@ -119,189 +132,132 @@ function UserMenu() {
   );
 }
 
-export function StudentLayout() {
+function StudentHeader() {
   const { state } = useStore();
   const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const cartCount = state.cart.items.length;
+  const inCatalog = location.pathname.startsWith("/catalogo");
+
+  return (
+    <header className="f-header">
+      <div className="f-header-inner">
+        <button type="button" className="f-logo" onClick={() => navigate("/inicio")}>
+          COCOA Reserva
+        </button>
+        <nav className="f-nav" aria-label={t("Secciones de estudiante")}>
+          <NavLink to="/inicio" className={({ isActive }) => (isActive ? "is-active" : "")}>
+            {t("Inicio")}
+          </NavLink>
+          <NavLink to="/catalogo" className={({ isActive }) => (isActive || inCatalog ? "is-active" : "")}>
+            {t("Reservar kits")}
+          </NavLink>
+          <NavLink to="/mis-reservas" className={({ isActive }) => (isActive ? "is-active" : "")}>
+            {t("Mis reservas")}
+          </NavLink>
+        </nav>
+        <div className="f-header-actions">
+          <LanguageSwitch dark />
+          <button
+            type="button"
+            className="f-cart-button"
+            onClick={() => navigate("/carrito")}
+            aria-label={`${t("Abrir carrito")}, ${t(cartCount === 1 ? "{n} ítem" : "{n} ítems", { n: cartCount })}`}
+          >
+            <Icon name="cart" size={20} />
+            {cartCount ? <span className="f-cart-badge">{cartCount}</span> : null}
+          </button>
+          <AccountMenu dark />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export function StudentLayout() {
+  const { t } = useI18n();
+  const location = useLocation();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [location.pathname]);
 
   return (
-    <div className="app-shell">
+    <div className="f-app">
       <a className="skip-link" href="#main-content">{t("Saltar al contenido")}</a>
-      <header className="site-header">
-        <div className="site-header-inner">
-          <Brand onClick={() => navigate("/reservar")} />
-          <nav className="main-nav" aria-label={t("Navegación principal")}>
-            <NavLink to="/reservar" className={({ isActive }) => (isActive ? "nav-link is-active" : "nav-link")}>
-              {t("Reservar")}
-            </NavLink>
-            <NavLink to="/mis-reservas" className={({ isActive }) => (isActive ? "nav-link is-active" : "nav-link")}>
-              {t("Mis reservas")}
-            </NavLink>
-          </nav>
-          <div className="header-actions">
-            <LanguageToggle />
-            <button
-              type="button"
-              className="cart-button"
-              onClick={() => navigate("/carrito")}
-              aria-label={`${t("Carrito")} · ${t(cartCount === 1 ? "{n} ítem" : "{n} ítems", { n: cartCount })}`}
-            >
-              <Icon name="cart" size={21} />
-              {cartCount ? <span className="cart-count">{cartCount}</span> : null}
-            </button>
-            <UserMenu />
-          </div>
-        </div>
-      </header>
-      <main id="main-content" className="site-main">
+      <StudentHeader />
+      <main id="main-content" className="f-main">
         <Outlet />
       </main>
-      <footer className="site-footer">
-        <div className="site-footer-inner">
-          <div className="footer-brand">
-            <LogoMark size={28} />
-            <div>
-              <strong>COCOA Reserva</strong>
-              <span>{t("Prototipo interactivo")} · {t("Sin autenticación, correos ni reservas reales")}</span>
-            </div>
-          </div>
-          <div className="footer-links">
-            <button type="button" onClick={() => navigate("/reservar")}>{t("Reservar")}</button>
-            <button type="button" onClick={() => navigate("/mis-reservas")}>{t("Mis reservas")}</button>
-          </div>
+      <footer className="f-footer">
+        <div className="f-container f-footer-inner">
+          <span>
+            <strong>COCOA Reserva</strong> · {t("Prototipo interactivo")} · {t("Sin autenticación, correos ni reservas reales")}
+          </span>
+          <span>Bodega COCOA · USFQ</span>
         </div>
       </footer>
-      <nav className="mobile-nav" aria-label={t("Navegación principal")}>
-        <NavLink to="/reservar" className={({ isActive }) => (isActive ? "mobile-nav-item is-active" : "mobile-nav-item")}>
-          <Icon name="calendar" size={21} />
-          <span>{t("Reservar")}</span>
-        </NavLink>
-        <NavLink to="/mis-reservas" className={({ isActive }) => (isActive ? "mobile-nav-item is-active" : "mobile-nav-item")}>
-          <Icon name="clipboard" size={21} />
-          <span>{t("Mis reservas")}</span>
-        </NavLink>
-        <NavLink to="/carrito" className={({ isActive }) => (isActive ? "mobile-nav-item is-active" : "mobile-nav-item")}>
-          <span className="mobile-cart-icon">
-            <Icon name="cart" size={21} />
-            {cartCount ? <span className="cart-count">{cartCount}</span> : null}
-          </span>
-          <span>{t("Carrito")}</span>
-        </NavLink>
-      </nav>
     </div>
   );
 }
 
-const ADMIN_NAV = [
-  { to: "/admin", end: true, label: "Panel", icon: "grid" },
-  { to: "/admin/solicitudes", label: "Solicitudes", icon: "clipboard" },
-  { to: "/admin/inventario", label: "Inventario", icon: "box" },
-  { to: "/admin/usuarios", label: "Usuarios", icon: "users" },
-  { to: "/admin/reportes", label: "Reportes", icon: "chart" },
+const ADMIN_TABS = [
+  { to: "/admin/solicitudes", label: "Solicitudes de reserva" },
+  { to: "/admin/inventario", label: "Inventario y espacios" },
+  { to: "/admin/usuarios", label: "Usuarios e incidentes" },
+  { to: "/admin/reportes", label: "Reportes y feriados" },
 ];
 
-export function AdminLayout() {
-  const { currentUser, switchView, logout, resetDemo, state } = useStore();
+function AdminHeader() {
+  const { state } = useStore();
   const { t } = useI18n();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const { toast } = useToast();
   const pendingCount = state.orders.filter((order) => order.status === "pending").length;
 
+  return (
+    <header className="f-admin-header">
+      <div className="f-container f-admin-head-inner">
+        <button type="button" className="f-admin-brand" onClick={() => navigate("/admin/solicitudes")}>
+          <span className="f-admin-logo"><span>COCOA</span> Reserva</span>
+          <span className="f-admin-sub">{t("Panel Administrativo · Bodega COCOA · Lun–Vie 08:30–17:20")}</span>
+        </button>
+        <div className="f-admin-actions">
+          <LanguageSwitch />
+          {pendingCount ? <span className="f-pending-count">{pendingCount}</span> : null}
+          <AccountMenu showRole />
+        </div>
+      </div>
+      <nav className="f-container f-admin-tabs" aria-label={t("Secciones administrativas")}>
+        {ADMIN_TABS.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            className={({ isActive }) => (isActive ? "f-admin-tab is-active" : "f-admin-tab")}
+          >
+            {t(tab.label)}
+          </NavLink>
+        ))}
+      </nav>
+    </header>
+  );
+}
+
+export function AdminLayout() {
+  const { t } = useI18n();
+  const location = useLocation();
+
   useEffect(() => {
-    setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [location.pathname]);
 
   return (
-    <div className="admin-shell">
+    <div className="f-app f-app-admin">
       <a className="skip-link" href="#admin-main">{t("Saltar al contenido")}</a>
-      <aside className={`admin-sidebar ${mobileOpen ? "is-open" : ""}`}>
-        <div className="admin-sidebar-head">
-          <Brand compact onClick={() => navigate("/admin")} />
-          <IconButton label={t("Cerrar")} icon="x" className="admin-sidebar-close" onClick={() => setMobileOpen(false)} />
-        </div>
-        <p className="admin-sidebar-label">{t("Panel administrativo")}</p>
-        <nav className="admin-nav" aria-label={t("Panel administrativo")}>
-          {ADMIN_NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => (isActive ? "admin-nav-item is-active" : "admin-nav-item")}
-            >
-              <Icon name={item.icon} size={19} />
-              <span>{t(item.label)}</span>
-              {item.label === "Solicitudes" && pendingCount ? <span className="admin-nav-count">{pendingCount}</span> : null}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="admin-sidebar-footer">
-          <div className="admin-user">
-            <Avatar name={currentUser?.name || ""} size="sm" />
-            <div>
-              <strong>{currentUser?.name}</strong>
-              <span>{t("Administrador")}</span>
-            </div>
-          </div>
-          <button type="button" className="admin-side-link" onClick={() => { switchView("student"); navigate("/reservar"); }}>
-            <Icon name="user" size={17} />
-            {t("Volver a vista estudiante")}
-          </button>
-          <button type="button" className="admin-side-link" onClick={() => setConfirmReset(true)}>
-            <Icon name="refresh" size={17} />
-            {t("Restablecer")}
-          </button>
-          <button type="button" className="admin-side-link" onClick={() => { logout(); navigate("/login"); }}>
-            <Icon name="logout" size={17} />
-            {t("Cerrar sesión")}
-          </button>
-        </div>
-      </aside>
-      {mobileOpen ? <button type="button" className="admin-sidebar-backdrop" aria-label={t("Cerrar")} onClick={() => setMobileOpen(false)} /> : null}
-      <div className="admin-content">
-        <header className="admin-topbar">
-          <button type="button" className="admin-menu-button" onClick={() => setMobileOpen(true)} aria-label={t("Abrir menú")}>
-            <Icon name="menu" size={22} />
-          </button>
-          <div className="admin-topbar-title">
-            <span>{t("Panel administrativo")}</span>
-            <strong>{t("Bodega COCOA")}</strong>
-          </div>
-          <div className="admin-topbar-actions">
-            <LanguageToggle />
-            <div className="admin-topbar-user">
-              <Avatar name={currentUser?.name || ""} size="sm" />
-              <span>{currentUser?.name}</span>
-            </div>
-          </div>
-        </header>
-        <main id="admin-main" className="admin-main">
-          <Outlet />
-        </main>
-      </div>
-      <ConfirmDialog
-        open={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        onConfirm={() => {
-          resetDemo();
-          setConfirmReset(false);
-          toast(t("Datos restablecidos."));
-          navigate("/login");
-        }}
-        title={t("¿Restablecer todos los datos del prototipo?")}
-        text={t("Se perderán las reservas, usuarios y cambios que hayas hecho.")}
-        confirmLabel={t("Sí, restablecer")}
-        tone="danger"
-      />
+      <AdminHeader />
+      <main id="admin-main" className="f-main f-admin-main">
+        <Outlet />
+      </main>
     </div>
   );
 }

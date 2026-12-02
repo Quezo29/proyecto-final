@@ -1,24 +1,16 @@
 import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useStore } from "../../lib/store";
 import { useI18n } from "../../lib/useI18n";
-import { addDaysISO, formatDateTime, formatTimeRange, todayISO } from "../../lib/dates";
+import { formatDateTime, formatTimeRange, todayISO } from "../../lib/dates";
 import Icon from "../../components/Icon";
 import {
   Avatar,
-  Badge,
-  Button,
   ConfirmDialog,
-  EmptyState,
   Field,
-  IconButton,
   Input,
   Modal,
   ReliabilityBar,
-  SearchInput,
   Select,
-  StatusBadge,
-  Tabs,
   useToast,
 } from "../../components/ui";
 
@@ -26,29 +18,13 @@ const ROLE_LABELS = { student: "Estudiante", professor: "Profesor", admin: "Admi
 const INCIDENT_LABELS = { retraso: "Retraso", danio: "Daño", extraviado: "Extravío" };
 
 function emptyUserForm(role = "student") {
-  return {
-    name: "",
-    email: "",
-    role,
-    semester: 1,
-    subjects: "",
-    usageLevel: "Medio",
-  };
+  return { name: "", email: "", role, semester: 1, subjects: "", usageLevel: "Medio" };
 }
 
 export default function AdminUsers() {
-  const {
-    state,
-    currentUser,
-    addUser,
-    updateUser,
-    addIncident,
-    blockUser,
-    unblockUser,
-  } = useStore();
+  const { state, currentUser, addUser, updateUser, addIncident, blockUser, unblockUser } = useStore();
   const { t, lang } = useI18n();
   const { toast } = useToast();
-  const navigate = useNavigate();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
@@ -79,15 +55,16 @@ export default function AdminUsers() {
     admin: state.users.filter((user) => user.role === "admin").length,
   };
 
-  const selectedUser = selected
-    ? state.users.find((user) => user.id === selected.id) || selected
-    : null;
-
+  const selectedUser = selected ? state.users.find((user) => user.id === selected.id) || selected : null;
   const selectedOrders = selectedUser
     ? state.orders
         .filter((order) => order.userId === selectedUser.id)
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     : [];
+
+  function blocked(user) {
+    return user.blockedUntil && user.blockedUntil >= todayISO();
+  }
 
   function openCreate() {
     setEditingUser(null);
@@ -188,97 +165,90 @@ export default function AdminUsers() {
   }
 
   return (
-    <div className="admin-page">
-      <div className="admin-page-heading">
+    <div className="f-admin-page">
+      <div className="f-admin-title">
         <div>
-          <p className="eyebrow">{t("Panel administrativo")}</p>
-          <h1>{t("Usuarios")}</h1>
-          <p className="section-subtitle">{t("Perfiles académicos, incidentes, confiabilidad y bloqueos.")}</p>
+          <h1>{t("Usuarios e incidentes")}</h1>
+          <p>{t("Perfiles académicos, confiabilidad y bloqueos de 14 días.")}</p>
         </div>
-        <Button icon="plus" onClick={openCreate}>{t("Agregar usuario")}</Button>
+        <button type="button" className="f-btn f-btn-black" onClick={openCreate}>
+          <Icon name="plus" size={17} />
+          {t("Crear usuario")}
+        </button>
       </div>
 
-      <div className="admin-toolbar">
-        <Tabs
-          items={[
-            { value: "all", label: t("Todos"), count: counts.all },
-            { value: "student", label: t("Estudiante"), count: counts.student },
-            { value: "professor", label: t("Profesor"), count: counts.professor },
-            { value: "admin", label: t("Administrador"), count: counts.admin },
-          ]}
-          value={filter}
-          onChange={setFilter}
-        />
-        <SearchInput value={search} onChange={setSearch} placeholder={t("Nombre o correo")} />
+      <div className="f-filter-bar">
+        {[
+          { value: "all", label: "Todos" },
+          { value: "student", label: "Estudiantes" },
+          { value: "professor", label: "Profesores" },
+          { value: "admin", label: "Administradores" },
+        ].map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            className={`f-chip ${filter === item.value ? "is-active" : ""}`}
+            onClick={() => setFilter(item.value)}
+          >
+            {t(item.label)} ({counts[item.value]})
+          </button>
+        ))}
+        <div className="f-catalog-search" style={{ marginLeft: "auto" }}>
+          <Icon name="search" size={15} />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("Nombre o correo")}
+            aria-label={t("Nombre o correo")}
+          />
+        </div>
       </div>
 
       {filtered.length ? (
-        <div className="admin-card admin-table-card">
-          <div className="admin-table-wrap">
-            <table className="admin-table users-table">
-              <caption className="sr-only">{t("Usuarios")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("Nombre")}</th>
-                  <th scope="col">{t("Rol")}</th>
-                  <th scope="col">{t("Confiabilidad")}</th>
-                  <th scope="col">{t("Estado")}</th>
-                  <th scope="col">{t("Acciones")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((user) => {
-                  const blocked = user.blockedUntil && user.blockedUntil >= new Date().toISOString().slice(0, 10);
-                  return (
-                    <tr key={user.id}>
-                      <td data-label={t("Nombre")}>
-                        <div className="table-user">
-                          <Avatar name={user.name} size="sm" />
-                          <div>
-                            <strong>{user.name}</strong>
-                            <span>
-                              {user.email}
-                              {user.role === "student" && user.semester ? ` · ${t("Sem.")} ${user.semester}` : ""}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                      <td data-label={t("Rol")}>
-                        <Badge tone={user.role === "admin" ? "dark" : user.role === "professor" ? "info" : "neutral"}>
-                          {t(ROLE_LABELS[user.role])}
-                        </Badge>
-                      </td>
-                      <td data-label={t("Confiabilidad")}>
-                        <ReliabilityBar value={user.reliability} />
-                      </td>
-                      <td data-label={t("Estado")}>
-                        {blocked ? (
-                          <Badge tone="danger" icon="lock">{t("Bloqueada")}</Badge>
-                        ) : (
-                          <Badge tone="success" icon="checkCircle">{t("Activa")}</Badge>
-                        )}
-                      </td>
-                      <td data-label={t("Acciones")}>
-                        <div className="table-actions">
-                          <Button size="sm" variant="secondary" onClick={() => setSelected(user)}>
-                            {t("Ver detalle")}
-                          </Button>
-                          <IconButton label={t("Editar")} icon="edit" onClick={() => openEdit(user)} />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        <div className="f-users-grid">
+          {filtered.map((user) => (
+            <article className="f-card f-user-card" key={user.id}>
+              <div className="f-user-card-head">
+                <Avatar name={user.name} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <strong>{user.name}</strong>
+                  <span>{user.email}</span>
+                </div>
+                {blocked(user) ? <Icon name="lock" size={16} /> : null}
+              </div>
+              <div className="f-user-meta">
+                <span className="f-status">{t(ROLE_LABELS[user.role])}</span>
+                {user.role === "student" ? <span className="f-status">{t("Semestre {n}", { n: user.semester })}</span> : null}
+                {blocked(user) ? <span className="f-status is-reserved">{t("Bloqueada")}</span> : null}
+              </div>
+              <div className="f-user-stats">
+                <div>
+                  <span>{t("Confiabilidad")}</span>
+                  <strong>{user.reliability}%</strong>
+                </div>
+                <div>
+                  <span>{t("Incidentes")}</span>
+                  <strong>{user.incidents.length}</strong>
+                </div>
+                <div>
+                  <span>{t("Reservas")}</span>
+                  <strong>{state.orders.filter((order) => order.userId === user.id).length}</strong>
+                </div>
+              </div>
+              <div className="f-user-actions">
+                <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={() => setSelected(user)}>
+                  {t("Ver detalle")}
+                </button>
+                <button type="button" className="f-btn f-btn-ghost f-btn-sm" onClick={() => openEdit(user)}>
+                  {t("Editar")}
+                </button>
+              </div>
+            </article>
+          ))}
         </div>
       ) : (
-        <EmptyState
-          icon="users"
-          title={t("No hay usuarios con esos filtros.")}
-          action={<Button variant="secondary" onClick={() => { setFilter("all"); setSearch(""); }}>{t("Limpiar filtros")}</Button>}
-        />
+        <div className="f-card f-empty-panel">{t("No hay usuarios con esos filtros.")}</div>
       )}
 
       <Modal
@@ -289,9 +259,9 @@ export default function AdminUsers() {
         size="lg"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setSelected(null)}>{t("Cerrar")}</Button>
+            <button type="button" className="f-btn f-btn-outline" onClick={() => setSelected(null)}>{t("Cerrar")}</button>
             {selectedUser ? (
-              <Button variant="secondary" icon="edit" onClick={() => openEdit(selectedUser)}>{t("Editar usuario")}</Button>
+              <button type="button" className="f-btn f-btn-black" onClick={() => openEdit(selectedUser)}>{t("Editar usuario")}</button>
             ) : null}
           </>
         }
@@ -301,13 +271,9 @@ export default function AdminUsers() {
             <div className="user-detail-top">
               <Avatar name={selectedUser.name} size="lg" />
               <div className="user-detail-id">
-                <Badge tone={selectedUser.role === "admin" ? "dark" : selectedUser.role === "professor" ? "info" : "neutral"}>
-                  {t(ROLE_LABELS[selectedUser.role])}
-                </Badge>
+                <span className="f-status">{t(ROLE_LABELS[selectedUser.role])}</span>
                 <span>{t("Nivel de uso")}: <strong>{t(selectedUser.usageLevel || "—")}</strong></span>
-                {selectedUser.role === "student" ? (
-                  <span>{t("Semestre")}: <strong>{selectedUser.semester}</strong></span>
-                ) : null}
+                {selectedUser.role === "student" ? <span>{t("Semestre")}: <strong>{selectedUser.semester}</strong></span> : null}
               </div>
             </div>
 
@@ -324,8 +290,8 @@ export default function AdminUsers() {
                   </div>
                   <div>
                     <span>{t("Bloqueo")}</span>
-                    {selectedUser.blockedUntil && selectedUser.blockedUntil >= new Date().toISOString().slice(0, 10) ? (
-                      <strong className="text-danger">{t("Bloqueada hasta {date}", { date: selectedUser.blockedUntil })}</strong>
+                    {blocked(selectedUser) ? (
+                      <strong className="text-danger">{t("Hasta {date}", { date: selectedUser.blockedUntil })}</strong>
                     ) : (
                       <strong>{t("Sin bloqueo")}</strong>
                     )}
@@ -333,35 +299,20 @@ export default function AdminUsers() {
                 </div>
 
                 <div className="user-detail-actions">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon="alert"
-                    onClick={() => { setIncidentOpen(true); setIncidentError(""); }}
-                  >
+                  <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={() => { setIncidentOpen(true); setIncidentError(""); }}>
+                    <Icon name="alert" size={15} />
                     {t("Registrar incidente")}
-                  </Button>
-                  {selectedUser.blockedUntil && selectedUser.blockedUntil >= new Date().toISOString().slice(0, 10) ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon="unlock"
-                      onClick={() => {
-                        unblockUser(selectedUser.id);
-                        toast(t("Cuenta desbloqueada."));
-                      }}
-                    >
+                  </button>
+                  {blocked(selectedUser) ? (
+                    <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={() => { unblockUser(selectedUser.id); toast(t("Cuenta desbloqueada.")); }}>
+                      <Icon name="unlock" size={15} />
                       {t("Desbloquear")}
-                    </Button>
+                    </button>
                   ) : (
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      icon="lock"
-                      onClick={() => setBlockTarget(selectedUser)}
-                    >
-                      {t("Bloquear 2 semanas")}
-                    </Button>
+                    <button type="button" className="f-btn f-btn-red f-btn-sm" onClick={() => setBlockTarget(selectedUser)}>
+                      <Icon name="lock" size={15} />
+                      {t("Bloquear 14 días")}
+                    </button>
                   )}
                 </div>
               </>
@@ -380,127 +331,119 @@ export default function AdminUsers() {
             ) : null}
 
             <div className="user-detail-section">
-              <span className="filter-label">{t("Historial de incidentes")}</span>
-              {selectedUser.incidents.length ? (
-                <ul className="incident-list">
-                  {selectedUser.incidents.map((item) => (
-                    <li key={item.id}>
-                      <div>
-                        <strong>{t(INCIDENT_LABELS[item.type] || "Incidente")}</strong>
-                        <span>{formatDateTime(item.at, lang)} · −{item.points} pts</span>
-                      </div>
-                      <p>{item.note}</p>
+              <span className="filter-label">{t("Reservas recientes")}</span>
+              {selectedOrders.length ? (
+                <ul style={{ display: "grid", gap: 6 }}>
+                  {selectedOrders.slice(0, 4).map((order) => (
+                    <li key={order.id} style={{ fontSize: 12 }}>
+                      <strong className="f-mono">{order.id}</strong> · {formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="muted">{t("Sin incidentes registrados.")}</p>
+                <p>{t("Sin reservas.")}</p>
               )}
             </div>
 
-            <div className="user-detail-section">
-              <span className="filter-label">{t("Reservas del usuario")}</span>
-              {selectedOrders.length ? (
-                <ul className="user-order-list">
-                  {selectedOrders.slice(0, 5).map((order) => (
-                    <li key={order.id}>
-                      <button type="button" onClick={() => navigate(`/admin/solicitudes/${order.id}`)}>
-                        <span className="mono">{order.id}</span>
-                        <span>{formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}</span>
-                        <StatusBadge status={order.status} />
-                      </button>
+            {selectedUser.incidents?.length ? (
+              <div className="user-detail-section">
+                <span className="filter-label">{t("Historial de incidentes")}</span>
+                <ul style={{ display: "grid", gap: 8 }}>
+                  {selectedUser.incidents.map((item) => (
+                    <li key={item.id} style={{ fontSize: 12 }}>
+                      <strong>{t(INCIDENT_LABELS[item.type] || item.type)}</strong>
+                      <span> · {formatDateTime(item.at, lang)}</span>
+                      <p style={{ margin: "2px 0 0", color: "var(--f-muted)" }}>{item.note}</p>
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className="muted">{t("Sin reservas.")}</p>
-              )}
-            </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
-      </Modal>
-
-      <Modal
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        title={editingUser ? t("Editar usuario") : t("Agregar usuario")}
-        size="md"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setFormOpen(false)}>{t("Cancelar")}</Button>
-            <Button onClick={submitForm}>{t("Guardar usuario")}</Button>
-          </>
-        }
-      >
-        <div className="resource-form">
-          <Field label={t("Nombre completo")} htmlFor="user-name" error={formErrors.name} required={t("Obligatorio")}>
-            <Input id="user-name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
-          </Field>
-          <Field label={t("Correo institucional")} htmlFor="user-email" error={formErrors.email} required={t("Obligatorio")} hint={t("Correo institucional válido")}>
-            <Input id="user-email" type="email" value={form.email} onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))} />
-          </Field>
-          <div className="resource-form-row">
-            <Field label={t("Rol")} htmlFor="user-role">
-              <Select id="user-role" value={form.role} onChange={(event) => setForm((prev) => ({ ...prev, role: event.target.value }))}>
-                <option value="student">{t("Estudiante")}</option>
-                <option value="professor">{t("Profesor")}</option>
-                <option value="admin">{t("Administrador")}</option>
-              </Select>
-            </Field>
-            <Field label={t("Nivel de uso")} htmlFor="user-usage">
-              <Select id="user-usage" value={form.usageLevel} onChange={(event) => setForm((prev) => ({ ...prev, usageLevel: event.target.value }))}>
-                <option value="Bajo">{t("Bajo")}</option>
-                <option value="Medio">{t("Medio")}</option>
-                <option value="Alto">{t("Alto")}</option>
-              </Select>
-            </Field>
-          </div>
-          {form.role === "student" ? (
-            <Field label={t("Semestre (estudiantes)")} htmlFor="user-semester" error={formErrors.semester}>
-              <Input id="user-semester" type="number" min="1" max="12" value={form.semester} onChange={(event) => setForm((prev) => ({ ...prev, semester: event.target.value }))} />
-            </Field>
-          ) : null}
-          {form.role !== "admin" ? (
-            <Field label={t("Materias (separadas por coma)")} htmlFor="user-subjects">
-              <Input id="user-subjects" value={form.subjects} onChange={(event) => setForm((prev) => ({ ...prev, subjects: event.target.value }))} />
-            </Field>
-          ) : null}
-        </div>
       </Modal>
 
       <Modal
         open={incidentOpen}
         onClose={() => setIncidentOpen(false)}
         title={t("Registrar incidente")}
-        description={selectedUser ? `${selectedUser.name} · ${t("Confiabilidad")} ${selectedUser.reliability}%` : ""}
+        description={selectedUser ? t("Se descontarán puntos de confiabilidad a {name}.", { name: selectedUser.name }) : ""}
         size="sm"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setIncidentOpen(false)}>{t("Cancelar")}</Button>
-            <Button variant="danger" onClick={submitIncident}>{t("Registrar incidente")}</Button>
+            <button type="button" className="f-btn f-btn-outline" onClick={() => setIncidentOpen(false)}>{t("Cancelar")}</button>
+            <button type="button" className="f-btn f-btn-red" onClick={submitIncident}>{t("Registrar")}</button>
+          </>
+        }
+      >
+        <label className="f-field">
+          <span>{t("Tipo de incidente")}</span>
+          <select value={incident.type} onChange={(event) => setIncident((prev) => ({ ...prev, type: event.target.value }))}>
+            {Object.entries(INCIDENT_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{t(label)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="f-field">
+          <span>{t("Nota")}</span>
+          <textarea rows={3} value={incident.note} onChange={(event) => setIncident((prev) => ({ ...prev, note: event.target.value }))} />
+        </label>
+        <label className="f-field">
+          <span>{t("Puntos a descontar")}</span>
+          <input type="number" min="1" max="50" value={incident.points} onChange={(event) => setIncident((prev) => ({ ...prev, points: event.target.value }))} />
+        </label>
+        {incidentError ? <p className="f-inline-error">{incidentError}</p> : null}
+      </Modal>
+
+      <Modal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={t(editingUser ? "Editar usuario" : "Crear cuenta")}
+        description={t("Solo se permiten correos institucionales @usfq.edu.ec.")}
+        size="md"
+        footer={
+          <>
+            <button type="button" className="f-btn f-btn-outline" onClick={() => setFormOpen(false)}>{t("Cancelar")}</button>
+            <button type="button" className="f-btn f-btn-red" onClick={submitForm}>{t(editingUser ? "Guardar usuario" : "Crear usuario")}</button>
           </>
         }
       >
         <div className="resource-form">
-          <Field label={t("Tipo de incidente")} htmlFor="incident-type">
-            <Select id="incident-type" value={incident.type} onChange={(event) => setIncident((prev) => ({ ...prev, type: event.target.value }))}>
-              <option value="retraso">{t("Retraso")}</option>
-              <option value="danio">{t("Daño")}</option>
-              <option value="extraviado">{t("Extravío")}</option>
-            </Select>
-          </Field>
-          <Field label={t("Puntos descontados")} htmlFor="incident-points">
-            <Input id="incident-points" type="number" min="1" max="50" value={incident.points} onChange={(event) => setIncident((prev) => ({ ...prev, points: event.target.value }))} />
-          </Field>
-          <Field label={t("Descripción del incidente")} htmlFor="incident-note" error={incidentError} required={t("Obligatorio")}>
-            <textarea
-              id="incident-note"
-              className="input textarea"
-              rows={4}
-              value={incident.note}
-              onChange={(event) => { setIncident((prev) => ({ ...prev, note: event.target.value })); setIncidentError(""); }}
-            />
-          </Field>
+          <div className="resource-form-row">
+            <Field label={t("Nombre completo")} htmlFor="user-name" error={formErrors.name} required={t("Obligatorio")}>
+              <Input id="user-name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
+            </Field>
+            <Field label={t("Correo institucional")} htmlFor="user-email" error={formErrors.email} required={t("Obligatorio")}>
+              <Input id="user-email" type="email" value={form.email} onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))} />
+            </Field>
+          </div>
+          <div className="resource-form-row">
+            <Field label={t("Rol")} htmlFor="user-role">
+              <Select id="user-role" value={form.role} onChange={(event) => setForm((prev) => ({ ...prev, role: event.target.value }))} disabled={Boolean(editingUser && editingUser.id === currentUser?.id)}>
+                <option value="student">{t("Estudiante")}</option>
+                <option value="professor">{t("Profesor")}</option>
+                <option value="admin">{t("Administrador")}</option>
+              </Select>
+            </Field>
+            {form.role === "student" ? (
+              <Field label={t("Semestre")} htmlFor="user-semester" error={formErrors.semester}>
+                <Input id="user-semester" type="number" min="1" max="12" value={form.semester} onChange={(event) => setForm((prev) => ({ ...prev, semester: event.target.value }))} />
+              </Field>
+            ) : (
+              <Field label={t("Nivel de uso")} htmlFor="user-usage">
+                <Select id="user-usage" value={form.usageLevel} onChange={(event) => setForm((prev) => ({ ...prev, usageLevel: event.target.value }))}>
+                  <option value="Bajo">{t("Bajo")}</option>
+                  <option value="Medio">{t("Medio")}</option>
+                  <option value="Alto">{t("Alto")}</option>
+                </Select>
+              </Field>
+            )}
+          </div>
+          {form.role !== "admin" ? (
+            <Field label={t("Materias (separadas por coma)")} htmlFor="user-subjects">
+              <Input id="user-subjects" value={form.subjects} onChange={(event) => setForm((prev) => ({ ...prev, subjects: event.target.value }))} placeholder={t("Ej. Fotografía, Documental")} />
+            </Field>
+          ) : null}
         </div>
       </Modal>
 
@@ -508,8 +451,8 @@ export default function AdminUsers() {
         open={Boolean(blockTarget)}
         onClose={() => setBlockTarget(null)}
         onConfirm={confirmBlock}
-        title={t("¿Bloquear a {name} por 2 semanas?", { name: blockTarget?.name || "" })}
-        text={t("La cuenta no podrá iniciar sesión ni reservar hasta {date}.", { date: blockTarget ? addDaysISO(todayISO(), 14) : "" })}
+        title={t("¿Bloquear la cuenta por 14 días?")}
+        text={blockTarget ? t("{name} no podrá crear nuevas reservas hasta la fecha indicada.", { name: blockTarget.name }) : ""}
         confirmLabel={t("Sí, bloquear")}
         tone="danger"
       />

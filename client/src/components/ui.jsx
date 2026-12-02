@@ -281,13 +281,10 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className={`confirm-icon confirm-${tone}`}>
-        <Icon name={tone === "danger" ? "alert" : "checkCircle"} size={26} />
-      </div>
+      {null}
     </Modal>
   );
 }
-
 const ToastContext = createContext(null);
 
 export function ToastProvider({ children }) {

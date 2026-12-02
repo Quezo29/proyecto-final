@@ -11,7 +11,7 @@ const cat = {
 
 export const CATEGORIES = cat;
 
-function equipment({ id, name, description, category, image, units, soloProfesores = false, extendedHours = false, popular = false }) {
+function equipment({ id, name, description, category, image, units, soloProfesores = false, extendedHours = false, popular = false, components = null, gallery = null }) {
   return {
     id,
     kind: "equipment",
@@ -20,6 +20,8 @@ function equipment({ id, name, description, category, image, units, soloProfesor
     name,
     description,
     image,
+    gallery,
+    components,
     soloProfesores,
     extendedHours,
     popular,
@@ -64,7 +66,7 @@ export const RESOURCES = [
       en: "Super 35 mm camera with zoom lens, batteries and cards. Ideal for shoots and directing exercises.",
     },
     category: "camaras",
-    image: null,
+    image: "/catalogo/sony-kit.webp",
     units: ["available", "available", "maintenance"],
     popular: true,
   }),
@@ -76,7 +78,7 @@ export const RESOURCES = [
       en: "4K camera with zoom, tripod and spare battery. A ready-to-go kit for event coverage.",
     },
     category: "camaras",
-    image: null,
+    image: "/catalogo/sony-kit.webp",
     units: ["available", "available"],
     popular: true,
   }),
@@ -88,9 +90,41 @@ export const RESOURCES = [
       en: "Recorder with two XLR inputs and phantom power. Includes case and USB cable.",
     },
     category: "grabadoras",
-    image: "/catalogo/218332.jpg",
+    image: "/catalogo/tascam-dr40.webp",
     units: ["available", "available", "available"],
     popular: true,
+  }),
+  equipment({
+    id: "godox-kit",
+    name: { es: "Kit Godox Studio", en: "Godox Studio kit" },
+    description: {
+      es: "Kit completo de iluminación de estudio: dos flashes SK400, softboxes, soportes y trigger inalámbrico. Listo para retrato y producto.",
+      en: "Complete studio lighting kit: two SK400 flashes, softboxes, stands and wireless trigger. Ready for portrait and product work.",
+    },
+    category: "luces",
+    image: "/catalogo/godox-kit.webp",
+    units: ["available", "available"],
+    popular: true,
+    components: {
+      es: ["2 flashes Godox SK400", "2 softboxes", "2 soportes de luz", "Trigger Godox XT-16", "Maleta de transporte"],
+      en: ["2 Godox SK400 flashes", "2 softboxes", "2 light stands", "Godox XT-16 trigger", "Carry case"],
+    },
+  }),
+  equipment({
+    id: "sony-kit",
+    name: { es: "Kit Sony Cámara", en: "Sony camera kit" },
+    description: {
+      es: "Kit de producción con cámara Sony, lente zoom, trípode, baterías y tarjetas. Pensado para rodajes de clase y coberturas.",
+      en: "Production kit with Sony camera, zoom lens, tripod, batteries and cards. Built for class shoots and coverage.",
+    },
+    category: "camaras",
+    image: "/catalogo/sony-kit.webp",
+    units: ["available", "available"],
+    popular: true,
+    components: {
+      es: ["Cámara Sony con lente zoom", "Trípode Manfrotto", "2 baterías y cargador", "2 tarjetas SD", "Bolsa acolchada"],
+      en: ["Sony camera with zoom lens", "Manfrotto tripod", "2 batteries and charger", "2 SD cards", "Padded bag"],
+    },
   }),
   equipment({
     id: "sony-uwp-d11",
@@ -122,7 +156,7 @@ export const RESOURCES = [
       en: "Video tripod with fluid head and quick-release plate. Supports up to 7 kg.",
     },
     category: "tripodes",
-    image: "/catalogo/106055.jpg",
+    image: "/catalogo/tripode.webp",
     units: ["available", "available", "available"],
     popular: true,
   }),
@@ -167,7 +201,7 @@ export const RESOURCES = [
       en: "Headset with two controllers, cable, charger and case. For immersive classroom experiences.",
     },
     category: "vr",
-    image: "/catalogo/623501.png",
+    image: "/catalogo/oculus-quest.webp",
     units: ["available", "maintenance"],
   }),
   equipment({
@@ -222,8 +256,19 @@ export const RESOURCES = [
       en: "2.4G wireless transmitter and receiver for studio flash.",
     },
     category: "luces",
-    image: "/catalogo/926918.jpg",
+    image: "/catalogo/godox-trigger.webp",
     units: ["available", "available"],
+  }),
+  equipment({
+    id: "godox-sk400",
+    name: { es: "Flash Godox SK400 II", en: "Godox SK400 II flash" },
+    description: {
+      es: "Flash de estudio de 400 Ws con montura Bowens, potenciómetro y modelado LED.",
+      en: "400 Ws studio flash with Bowens mount, power dial and LED modeling light.",
+    },
+    category: "luces",
+    image: "/catalogo/godox-flash.webp",
+    units: ["available", "maintenance"],
   }),
   equipment({
     id: "tascam-dr05",

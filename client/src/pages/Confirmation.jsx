@@ -2,14 +2,14 @@ import React, { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useI18n } from "../lib/useI18n";
-import { getResource, pick } from "../data/catalog";
-import { formatDateTime, formatTimeRange } from "../lib/dates";
+import { pick } from "../data/catalog";
+import { formatTimeRange } from "../lib/dates";
 import Icon from "../components/Icon";
-import { Button, EmptyState, InfoCallout, ResourceImage, StatusBadge, Stepper } from "../components/ui";
+import { EmptyState, StatusBadge } from "../components/ui";
 
 export default function Confirmation() {
   const { id } = useParams();
-  const { state, currentUser } = useStore();
+  const { state } = useStore();
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const order = state.orders.find((candidate) => candidate.id === id);
@@ -20,93 +20,62 @@ export default function Confirmation() {
 
   if (!order) {
     return (
-      <div className="page narrow-page">
+      <div className="f-container f-empty-page">
         <EmptyState
           icon="clipboard"
-          title={t("No encontramos esa página.")}
-          action={<Button onClick={() => navigate("/mis-reservas")}>{t("Mis reservas")}</Button>}
+          title={t("No encontramos esa solicitud.")}
+          action={<button type="button" className="f-btn f-btn-red" onClick={() => navigate("/mis-reservas")}>{t("Mis reservas")}</button>}
         />
       </div>
     );
   }
 
   return (
-    <div className="page page-confirmation">
-      <Stepper step={4} />
-      <div className="confirmation-hero">
-        <span className="confirmation-icon"><Icon name="calendarCheck" size={34} /></span>
-        <p className="eyebrow">{t("Solicitud enviada")}</p>
-        <h1>{t("Tu solicitud está en revisión")}</h1>
-        <p>{t("Recibimos tu solicitud. El estado inicial es Pendiente de aprobación; espera el correo de Bodega COCOA antes de retirar.")}</p>
-        <div className="confirmation-code">
-          <span>{t("Código de orden")}</span>
-          <strong className="mono">{order.id}</strong>
+    <div className="f-container f-confirm-page">
+      <h1 className="f-h1">{t("Solicitud enviada")}</h1>
+
+      <div className="f-confirm-banner">
+        <Icon name="info" size={19} />
+        <p>
+          {t("Solicitud")} <strong className="f-mono">{order.id}</strong> {t("enviada como")}{" "}
+          <strong>{t("Pendiente de aprobación")}</strong>. {t("Espera el correo de Bodega COCOA antes de acudir a retirar.")}
+        </p>
+      </div>
+
+      <section className="f-card f-confirm-card">
+        <p className="f-mono f-confirm-code">{t("Orden")} {order.id}</p>
+        <p className="f-confirm-range">
+          {formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}
+        </p>
+        <div className="f-confirm-status">
           <StatusBadge status={order.status} />
         </div>
-      </div>
 
-      <div className="confirmation-grid">
-        <section className="confirmation-card">
-          <h2>{t("Resumen")}</h2>
-          <div className="confirmation-summary-row">
-            <span>{t("Horario")}</span>
-            <strong>{formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}</strong>
-          </div>
-          <div className="confirmation-summary-row">
-            <span>{t("Solicitante")}</span>
-            <strong>{currentUser?.name}</strong>
-          </div>
-          <div className="confirmation-summary-row">
-            <span>{t("Enviada")}</span>
-            <strong>{formatDateTime(order.createdAt, lang)}</strong>
-          </div>
-          <div className="confirmation-items">
-            {order.items.map((item) => {
-              const resource = getResource(item.resourceId);
-              return (
-                <div className="confirmation-item" key={item.id}>
-                  <ResourceImage resource={resource} className="confirmation-item-image" />
-                  <div>
-                    <strong>{pick(item.name, lang)}</strong>
-                    <span>{item.unitLabel} · {pick(resource?.category, lang)}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        <h2>{t("Ítems solicitados")}</h2>
+        <ul className="f-confirm-items">
+          {order.items.map((item) => (
+            <li key={item.id}>
+              {pick(item.name, lang)} <span className="f-mono">{item.unitLabel}</span>
+            </li>
+          ))}
+        </ul>
 
-        <section className="confirmation-card">
-          <h2>{t("Qué sigue")}</h2>
-          <ol className="next-steps">
-            <li>
-              <span>1</span>
-              <p>{t("Bodega COCOA revisa la disponibilidad y el perfil del solicitante.")}</p>
-            </li>
-            <li>
-              <span>2</span>
-              <p>{t("Recibirás un correo cuando la orden sea aprobada o rechazada.")}</p>
-            </li>
-            <li>
-              <span>3</span>
-              <p>{t("Si se aprueba, retira a la hora indicada. La tolerancia es de 30 minutos.")}</p>
-            </li>
-          </ol>
-          <InfoCallout tone="info" icon="mail">
-            {t("Correo simulado enviado a {email}.", { email: currentUser?.email })}
-          </InfoCallout>
-        </section>
-      </div>
+        {order.note ? (
+          <>
+            <h2>{t("Notas")}</h2>
+            <p className="f-confirm-note-text">{order.note}</p>
+          </>
+        ) : null}
+      </section>
 
-      <div className="confirmation-actions">
-        <Button variant="secondary" icon="clipboard" onClick={() => navigate(`/mis-reservas/${order.id}`)}>
-          {t("Ver mi reserva")}
-        </Button>
-        <Button icon="plus" onClick={() => navigate("/reservar")}>{t("Hacer otra solicitud")}</Button>
+      <div className="f-confirm-actions">
+        <button type="button" className="f-btn f-btn-red" onClick={() => navigate("/mis-reservas")}>
+          {t("Ir a Mis reservas")}
+        </button>
+        <button type="button" className="f-btn f-btn-outline" onClick={() => navigate("/catalogo")}>
+          {t("Volver al catálogo")}
+        </button>
       </div>
-      <p className="confirmation-note">
-        <Icon name="shield" size={16} /> {t("No retires los equipos sin la aprobación.")}
-      </p>
     </div>
   );
 }

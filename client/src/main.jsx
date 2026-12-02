@@ -5,6 +5,7 @@ import App from "./App";
 import { StoreProvider } from "./lib/store";
 import { ToastProvider } from "./components/ui";
 import "./styles.css";
+import "./figma.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
