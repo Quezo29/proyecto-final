@@ -178,21 +178,33 @@ export function Modal({
 }) {
   const panelRef = useRef(null);
   const previousFocus = useRef(null);
+  const onCloseRef = useRef(onClose);
   const generatedId = useId();
   const titleId = labelledBy || `modal-title-${generatedId}`;
+
+  // Mantiene el callback actual sin reiniciar el efecto en cada render:
+  // si el efecto dependiera de onClose, escribir en un campo (que re-renderiza
+  // al padre y recrea el callback) devolvería el foco al botón que abrió el modal.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
     previousFocus.current = document.activeElement;
     const panel = panelRef.current;
-    const focusable = panel?.querySelector(
-      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    const firstField = panel?.querySelector(
+      'input:not([disabled]), textarea:not([disabled]), select:not([disabled])'
     );
-    window.setTimeout(() => focusable?.focus(), 30);
+    const firstControl = panel?.querySelector(
+      'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+    );
+    const focusable = firstField || firstControl;
+    const focusTimer = window.setTimeout(() => focusable?.focus(), 30);
     function onKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
       if (event.key !== "Tab" || !panel) return;
@@ -216,11 +228,12 @@ export function Modal({
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
+      window.clearTimeout(focusTimer);
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = originalOverflow;
       previousFocus.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
