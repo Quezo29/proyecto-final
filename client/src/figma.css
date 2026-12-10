@@ -941,6 +941,85 @@ h1, h2, h3, h4 {
   font-weight: 800;
 }
 
+.f-avail.is-compact {
+  padding: 18px 20px;
+  box-shadow: none;
+}
+
+.f-avail-title {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.f-avail.is-compact .f-avail-note {
+  margin-top: 10px;
+}
+
+.f-home-dates {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.f-scope-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 5px;
+  border: 1px solid var(--f-line);
+  border-radius: 14px;
+  background: var(--f-soft);
+}
+
+.f-scope-tab {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #4c4741;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.f-scope-tab:hover {
+  color: var(--f-ink);
+}
+
+.f-scope-tab.is-active {
+  background: var(--f-ink);
+  color: #fff;
+}
+
+.f-catalog-groups {
+  display: grid;
+  gap: 32px;
+}
+
+.f-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.f-group-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.f-group-head span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--f-muted);
+}
+
 .f-avail-fields {
   display: flex;
   flex-wrap: wrap;
@@ -1410,21 +1489,11 @@ h1, h2, h3, h4 {
 }
 
 .f-cart-schedule {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 18px;
-  padding: 18px 20px;
   margin-bottom: 18px;
 }
 
-.f-cart-schedule p {
-  margin: 0;
-}
-
-.f-cart-schedule-full {
-  font-size: 12px;
-  color: var(--f-muted);
+.f-cart-schedule .f-avail {
+  padding: 18px 20px;
 }
 
 .f-cart-grid {
@@ -2225,6 +2294,34 @@ h1, h2, h3, h4 {
 .f-review-items {
   display: grid;
   gap: 10px;
+}
+
+.f-review-items-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.f-review-items-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.f-add-units {
+  margin-top: 14px;
+}
+
+.f-field-label {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--f-muted);
 }
 
 .f-review-item {

@@ -1,18 +1,19 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useI18n } from "../lib/useI18n";
 import { pick } from "../data/catalog";
 import { validateRange, todayISO } from "../lib/dates";
 import { getResourceAvailability, getResourceCurrentState } from "../lib/availability";
+import AvailabilityBar from "../components/AvailabilityBar";
 import Icon from "../components/Icon";
 import { ResourceImage } from "../components/ui";
 
 const TILES = [
-  { key: "kits", label: "Kits de producción", icon: "box" },
-  { key: "spaces", label: "Espacios físicos", icon: "space" },
-  { key: "cameras", label: "Cámaras", icon: "camera" },
-  { key: "audio", label: "Audio", icon: "mic" },
+  { key: "kits", label: "Kits de producción", icon: "box", filter: "all", scope: "kits" },
+  { key: "spaces", label: "Espacios físicos", icon: "space", filter: "spaces", scope: "catalog" },
+  { key: "cameras", label: "Cámaras", icon: "camera", filter: "cameras", scope: "all" },
+  { key: "audio", label: "Audio", icon: "mic", filter: "audio", scope: "all" },
 ];
 
 function TileIcon({ type }) {
@@ -49,13 +50,34 @@ function TileIcon({ type }) {
 }
 
 export default function Home() {
-  const { state, currentUser } = useStore();
+  const { state, currentUser, setDraftRange } = useStore();
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState(() => ({
+    fromDate: state.draftRange.fromDate || todayISO(),
+    fromTime: state.draftRange.fromTime || "09:00",
+    toDate: state.draftRange.toDate || state.draftRange.fromDate || todayISO(),
+    toTime: state.draftRange.toTime || "16:30",
+  }));
 
-  const rangeValidation = validateRange(state.draftRange, lang);
+  const rangeValidation = validateRange(draft, lang);
   const range = rangeValidation.valid ? rangeValidation : null;
+
+  // El horario elegido en el inicio queda guardado para el catálogo y el carrito.
+  useEffect(() => {
+    if (rangeValidation.valid) setDraftRange(draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.fromDate, draft.fromTime, draft.toDate, draft.toTime, rangeValidation.valid]);
+
+  function handleRange(field, value) {
+    setDraft((prev) => {
+      const next = { ...prev, [field]: value };
+      if (field === "fromDate" && (!prev.toDate || prev.toDate < value)) next.toDate = value;
+      if (field === "fromDate" && prev.toDate === prev.fromDate) next.toDate = value;
+      return next;
+    });
+  }
 
   const resources = useMemo(
     () =>
@@ -82,8 +104,8 @@ export default function Home() {
 
   const blocked = currentUser?.blockedUntil && currentUser.blockedUntil >= todayISO();
 
-  function goCatalog(filter) {
-    navigate("/catalogo", { state: { filter, search: search.trim() } });
+  function goCatalog(filter, scope = "all") {
+    navigate("/catalogo", { state: { filter, scope, search: search.trim() } });
   }
 
   return (
@@ -135,13 +157,29 @@ export default function Home() {
 
           <div className="f-tile-grid">
             {TILES.map((tile) => (
-              <button key={tile.key} type="button" className="f-tile" onClick={() => goCatalog(tile.key)}>
+              <button
+                key={tile.key}
+                type="button"
+                className="f-tile"
+                onClick={() => goCatalog(tile.filter, tile.scope)}
+              >
                 <span className="f-tile-icon"><TileIcon type={tile.key} /></span>
                 <span className="f-tile-label">{t(tile.label)}</span>
               </button>
             ))}
           </div>
         </div>
+      </section>
+
+      <section className="f-container f-home-dates">
+        <AvailabilityBar
+          compact
+          title={t("Elige tus fechas de retiro y devolución")}
+          range={draft}
+          errors={rangeValidation.errors}
+          onChange={handleRange}
+          note={t("Puedes cambiar el horario aquí mismo; se guardará en tu carrito.")}
+        />
       </section>
 
       <section className="f-container f-home-popular">

@@ -3,13 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useI18n } from "../lib/useI18n";
 import { getResource, pick } from "../data/catalog";
-import { formatDate, formatTimeRange, validateRange } from "../lib/dates";
+import { validateRange } from "../lib/dates";
 import { getUnitAvailability } from "../lib/availability";
+import AvailabilityBar from "../components/AvailabilityBar";
 import Icon from "../components/Icon";
 import { ConfirmDialog, EmptyState, useToast } from "../components/ui";
 
 export default function Cart() {
-  const { state, removeCartItem, setCartNote, submitRequest, clearCartExpiredFlag } = useStore();
+  const { state, removeCartItem, setCartNote, setDraftRange, submitRequest, clearCartExpiredFlag } = useStore();
   const { t, lang } = useI18n();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -20,6 +21,14 @@ export default function Cart() {
 
   const validation = validateRange(state.draftRange, lang);
   const range = validation.valid ? validation : null;
+
+  function handleRange(field, value) {
+    const current = state.draftRange;
+    const next = { ...current, [field]: value };
+    if (field === "fromDate" && (!current.toDate || current.toDate < value)) next.toDate = value;
+    if (field === "fromDate" && current.toDate === current.fromDate) next.toDate = value;
+    setDraftRange(next);
+  }
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -36,7 +45,7 @@ export default function Cart() {
     [state.cart.items, state.orders, range]
   );
 
-  const invalid = items.filter(({ availability }) => !availability?.available);
+  const invalid = range ? items.filter(({ availability }) => !availability?.available) : [];
 
   function handleSubmit() {
     setSubmitError("");
@@ -91,17 +100,14 @@ export default function Cart() {
         </div>
       ) : null}
 
-      <section className="f-card f-cart-schedule">
-        <p className="f-eyebrow">{t("Horario elegido")}</p>
-        <p className="f-mono">
-          {formatDate(state.draftRange.fromDate, lang)} · {state.draftRange.fromTime} – {state.draftRange.toTime}
-        </p>
-        <p className="f-cart-schedule-full">
-          {range ? formatTimeRange(state.draftRange.fromDate, state.draftRange.fromTime, state.draftRange.toDate, state.draftRange.toTime, lang) : t("Revisa las fechas y horas.")}
-        </p>
-        <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={() => navigate("/catalogo")}>
-          {t("Cambiar horario")}
-        </button>
+      <section className="f-cart-schedule">
+        <AvailabilityBar
+          compact
+          title={t("Horario de la reserva")}
+          range={state.draftRange}
+          errors={validation.errors}
+          onChange={handleRange}
+        />
       </section>
 
       <div className="f-cart-grid">
@@ -111,7 +117,11 @@ export default function Cart() {
               <h2>{pick(item.name, lang)}</h2>
               <p className="f-mono">{item.unitLabel}</p>
               <p className="f-cart-unit-meta">
-                {availability?.available ? t("Disponible") : t("Ya no disponible")}
+                {availability?.available
+                  ? t("Disponible")
+                  : range
+                    ? t("Ya no disponible")
+                    : t("Revisa el horario.")}
               </p>
             </div>
             <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={() => setRemoveTarget(item)}>

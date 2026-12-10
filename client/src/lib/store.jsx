@@ -556,6 +556,49 @@ export function StoreProvider({ children }) {
     [adminName, state.orders]
   );
 
+  const addOrderItem = useCallback(
+    (orderId, resourceId, unitId) => {
+      const order = state.orders.find((candidate) => candidate.id === orderId);
+      if (!order) return { ok: false, error: "missing" };
+      if (order.status !== "pending") return { ok: false, error: "status" };
+      const resource = state.resources.find((candidate) => candidate.id === resourceId);
+      const unit = resource?.units.find((candidate) => candidate.id === unitId);
+      if (!resource || !unit) return { ok: false, error: "unit" };
+      if (order.items.some((item) => item.unitId === unitId)) {
+        return { ok: false, error: "duplicate" };
+      }
+      const range = getOrderRange(order);
+      if (!range) return { ok: false, error: "range" };
+      const availability = getUnitAvailability(
+        resource,
+        unit,
+        range,
+        state.orders.filter((candidate) => candidate.id !== orderId)
+      );
+      if (!availability.available) return { ok: false, error: "unavailable", reason: availability.reason };
+      const item = {
+        id: uniqueId("item"),
+        resourceId: resource.id,
+        unitId: unit.id,
+        name: resource.name,
+        unitLabel: unit.label,
+        kind: resource.kind,
+      };
+      const updated = pushHistory(
+        { ...order, items: [...order.items, item] },
+        "edited",
+        adminName,
+        `Ítem agregado: ${resource.name.es} ${unit.label}`
+      );
+      setState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((candidate) => (candidate.id === orderId ? updated : candidate)),
+      }));
+      return { ok: true, order: updated, item };
+    },
+    [adminName, state.orders, state.resources]
+  );
+
   const reassignOrderItem = useCallback(
     (orderId, itemId, newUnitId) => {
       const order = state.orders.find((candidate) => candidate.id === orderId);
@@ -856,6 +899,7 @@ export function StoreProvider({ children }) {
     noPickupOrder,
     registerLate,
     removeOrderItem,
+    addOrderItem,
     reassignOrderItem,
     setUnitStatus,
     addUnit,

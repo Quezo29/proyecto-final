@@ -5,6 +5,7 @@ import { useI18n } from "../lib/useI18n";
 import { getResource, pick } from "../data/catalog";
 import { formatDateTime, formatTimeRange, hoursUntil, todayISO } from "../lib/dates";
 import { getOrderRange } from "../lib/availability";
+import { downloadReceiptPdf } from "../lib/receipt";
 import Icon from "../components/Icon";
 import { ConfirmDialog, EmptyState, InfoCallout, ResourceImage, StatusBadge, useToast } from "../components/ui";
 
@@ -68,6 +69,39 @@ export default function ReservationDetail() {
   const cancellable = canCancel(order);
   const approvedEvent = order.history.find((event) => event.event === "approved");
   const remaining = range ? hoursUntil(range.start) : 0;
+  const scheduleText = formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang);
+  const canDownload = ["approved", "in_progress", "returned"].includes(order.status);
+  const receiptStatus = {
+    approved: "Aprobada",
+    in_progress: "En curso",
+    returned: "Devuelta",
+  }[order.status];
+
+  function handleDownloadReceipt() {
+    downloadReceiptPdf({
+      order,
+      requester: currentUser,
+      approver: approvedEvent?.by,
+      issuedAt: formatDateTime(new Date(), lang),
+      schedule: scheduleText,
+      labels: {
+        receipt: t("Comprobante de reserva"),
+        status: t("Estado"),
+        statusValue: t(receiptStatus || "Aprobada"),
+        issued: t("Emitido"),
+        schedule: t("Horario"),
+        requester: t("Solicitante"),
+        professor: t("Docente"),
+        semester: (value) => t("Semestre {n}", { n: value }),
+        items: t("Ítems de la orden"),
+        note: t("Nota de la solicitud"),
+        approvedBy: t("Aprobada por"),
+        document: t("Documento generado por COCOA Reserva · Prototipo"),
+        page: t("Página 1 de 1"),
+      },
+    });
+    toast(t("Comprobante PDF descargado."));
+  }
 
   function handleCancel() {
     const result = cancelOrder(order.id);
@@ -91,7 +125,7 @@ export default function ReservationDetail() {
         <div>
           <p className="f-eyebrow">{t("Detalle de la reserva")}</p>
           <h1 className="f-mono">{order.id}</h1>
-          <p>{formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}</p>
+          <p>{scheduleText}</p>
         </div>
         <div className="f-res-head-actions">
           <StatusBadge status={order.status} />
@@ -178,7 +212,7 @@ export default function ReservationDetail() {
             <h2>{t("Resumen")}</h2>
             <div className="f-summary-row">
               <span>{t("Horario")}</span>
-              <strong>{formatTimeRange(order.fromDate, order.fromTime, order.toDate, order.toTime, lang)}</strong>
+              <strong>{scheduleText}</strong>
             </div>
             <div className="f-summary-row">
               <span>{t("Solicitante")}</span>
@@ -195,11 +229,21 @@ export default function ReservationDetail() {
               </div>
             ) : null}
             <p className="f-avail-note">{t("Puedes cancelar hasta 1 hora antes del retiro.")}</p>
-            <button type="button" className="f-btn f-btn-outline f-btn-block" disabled title={t("Disponible en la entrega final")}>
+            <button
+              type="button"
+              className="f-btn f-btn-outline f-btn-block"
+              disabled={!canDownload}
+              onClick={handleDownloadReceipt}
+              title={canDownload ? t("Descargar comprobante PDF") : t("Disponible cuando la solicitud esté aprobada")}
+            >
               <Icon name="download" size={16} />
               {t("Descargar comprobante PDF")}
             </button>
-            <p className="f-avail-note">{t("El comprobante PDF estará disponible en la entrega final.")}</p>
+            <p className="f-avail-note">
+              {canDownload
+                ? t("Comprobante disponible para reservas aprobadas, en curso o devueltas.")
+                : t("El comprobante estará disponible cuando la solicitud sea aprobada.")}
+            </p>
           </article>
 
           <div className="f-help-card">

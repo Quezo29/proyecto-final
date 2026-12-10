@@ -151,7 +151,7 @@ function StudentHeader() {
             {t("Inicio")}
           </NavLink>
           <NavLink to="/catalogo" className={({ isActive }) => (isActive || inCatalog ? "is-active" : "")}>
-            {t("Reservar kits")}
+            {t("Reservar kits y catálogo")}
           </NavLink>
           <NavLink to="/mis-reservas" className={({ isActive }) => (isActive ? "is-active" : "")}>
             {t("Mis reservas")}

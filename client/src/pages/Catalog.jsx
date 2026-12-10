@@ -3,25 +3,24 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useI18n } from "../lib/useI18n";
 import { pick } from "../data/catalog";
-import {
-  PICKUP_TIMES,
-  RETURN_TIMES,
-  formatDate,
-  formatTimeRange,
-  todayISO,
-  validateRange,
-} from "../lib/dates";
+import { formatDate, todayISO, validateRange } from "../lib/dates";
 import { getResourceAvailability, getResourceCurrentState } from "../lib/availability";
+import AvailabilityBar from "../components/AvailabilityBar";
 import Icon from "../components/Icon";
-import { EmptyState, ResourceImage, useToast } from "../components/ui";
+import { EmptyState, ResourceImage } from "../components/ui";
 
 const FILTERS = [
-  { key: "all", label: "Todos" },
-  { key: "kits", label: "Kits" },
+  { key: "all", label: "Todas las categorías" },
   { key: "spaces", label: "Espacios físicos" },
   { key: "cameras", label: "Cámaras" },
   { key: "audio", label: "Audio" },
   { key: "lights", label: "Luces" },
+];
+
+const SCOPES = [
+  { key: "all", label: "Todo" },
+  { key: "kits", label: "Kits de producción" },
+  { key: "catalog", label: "Catálogo de equipos y espacios" },
 ];
 
 function isKit(resource) {
@@ -30,7 +29,6 @@ function isKit(resource) {
 
 function matchesFilter(resource, filter) {
   if (filter === "all") return true;
-  if (filter === "kits") return isKit(resource);
   if (filter === "spaces") return resource.kind === "space";
   if (filter === "cameras") return resource.categoryKey === "camaras";
   if (filter === "audio") return ["grabadoras", "microfonos"].includes(resource.categoryKey);
@@ -38,70 +36,61 @@ function matchesFilter(resource, filter) {
   return true;
 }
 
-function AvailabilityBar({ range, errors, onChange }) {
-  const { t, lang } = useI18n();
+function matchesScope(resource, scope) {
+  if (scope === "kits") return isKit(resource);
+  if (scope === "catalog") return !isKit(resource);
+  return true;
+}
+
+function statusOf(item) {
+  if (!item.availability) return { label: "Reservado", cls: "is-pending", available: false };
+  if (item.availability.availableCount > 0) return { label: "Disponible", cls: "is-available", available: true };
+  if (item.resource.units.length && item.resource.units.every((unit) => unit.status === "maintenance")) {
+    return { label: "En mantenimiento", cls: "is-pending", available: false };
+  }
+  return { label: "Reservado", cls: "is-reserved", available: false };
+}
+
+function ResourceCard({ item, currentUser, navigate, t, lang }) {
+  const status = statusOf(item);
+  const facultyBlocked = item.resource.soloProfesores && currentUser?.role === "student";
+  const disabled = facultyBlocked || !status.available;
+  const extra = [
+    item.resource.soloProfesores ? t("Solo profesores") : null,
+    item.resource.extendedHours ? t("Horario extendido hasta 04:00") : null,
+  ].filter(Boolean).join(" · ");
+
   return (
-    <section className="f-avail">
-      <h1 className="f-h1">{t("Disponibilidad primero")}</h1>
-      <div className="f-avail-fields">
-        <label className="f-avail-date">
-          <span className="sr-only">{t("Fecha de retiro")}</span>
-          <Icon name="calendar" size={18} />
-          <input
-            type="date"
-            min={todayISO()}
-            value={range.fromDate}
-            onChange={(event) => onChange("fromDate", event.target.value)}
-            aria-invalid={Boolean(errors.fromDate)}
-          />
-        </label>
-        <div className="f-avail-times">
-          <label>
-            <span>{t("Retiro")}</span>
-            <select
-              value={range.fromTime}
-              onChange={(event) => onChange("fromTime", event.target.value)}
-              aria-invalid={Boolean(errors.fromTime)}
-            >
-              {PICKUP_TIMES.map((time) => (
-                <option key={time} value={time}>{time}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>{t("Devolución")}</span>
-            <select
-              value={range.toTime}
-              onChange={(event) => onChange("toTime", event.target.value)}
-              aria-invalid={Boolean(errors.toTime)}
-            >
-              {RETURN_TIMES.map((time) => (
-                <option key={time} value={time}>{time}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label className="f-avail-date">
-          <span className="sr-only">{t("Fecha de devolución")}</span>
-          <Icon name="calendar" size={18} />
-          <input
-            type="date"
-            min={range.fromDate || todayISO()}
-            value={range.toDate}
-            onChange={(event) => onChange("toDate", event.target.value)}
-            aria-invalid={Boolean(errors.toDate)}
-          />
-        </label>
+    <article className={`f-resource-card ${disabled ? "is-disabled" : ""}`}>
+      <button
+        type="button"
+        className="f-resource-media"
+        onClick={() => !disabled && navigate(`/catalogo/${item.resource.id}`)}
+        aria-label={t("Ver y reservar")}
+      >
+        <ResourceImage resource={item.resource} />
+        <span className={`f-status ${status.cls}`}>{t(status.label)}</span>
+      </button>
+      <div className="f-resource-body">
+        <h3>{pick(item.resource.name, lang)}</h3>
+        <p>
+          {pick(item.resource.description, lang)}
+          {extra ? <span className="f-resource-extra"> · {extra}</span> : null}
+        </p>
+        <button
+          type="button"
+          className="f-btn f-btn-red f-btn-block f-btn-sm"
+          disabled={disabled}
+          onClick={() => {
+            if (disabled) return;
+            navigate(`/catalogo/${item.resource.id}`);
+          }}
+        >
+          <Icon name="cart" size={16} />
+          {status.available ? t("Ver y reservar") : t("No disponible")}
+        </button>
       </div>
-      <p className="f-avail-note">
-        {errors.fromDate || errors.toDate || errors.fromTime || errors.toTime
-          ? errors.fromDate || errors.toDate || errors.fromTime || errors.toTime
-          : t("Horario bodega: lun–vie 08:30 a 17:20. Incluye 30 min de revisión.")}
-      </p>
-      <p className="f-avail-range">
-        {formatTimeRange(range.fromDate, range.fromTime, range.toDate, range.toTime, lang)}
-      </p>
-    </section>
+    </article>
   );
 }
 
@@ -112,6 +101,7 @@ export default function Catalog() {
   const location = useLocation();
 
   const initial = location.state || {};
+  const [scope, setScope] = useState(initial.scope || "all");
   const [filter, setFilter] = useState(initial.filter || "all");
   const [search, setSearch] = useState(initial.search || "");
   const [draft, setDraft] = useState(() => ({
@@ -122,9 +112,10 @@ export default function Catalog() {
   }));
 
   useEffect(() => {
+    if (initial.scope) setScope(initial.scope);
     if (initial.filter) setFilter(initial.filter);
     if (initial.search !== undefined) setSearch(initial.search);
-  }, [initial.filter, initial.search]);
+  }, [initial.scope, initial.filter, initial.search]);
 
   const validation = validateRange(draft, lang);
   const range = validation.valid ? validation : null;
@@ -143,6 +134,7 @@ export default function Catalog() {
         current: getResourceCurrentState(resource, state.orders),
       }))
       .filter(({ resource }) => !resource.units.every((unit) => ["damaged", "lost"].includes(unit.status)))
+      .filter(({ resource }) => matchesScope(resource, scope))
       .filter(({ resource }) => matchesFilter(resource, filter))
       .filter(({ resource }) => {
         if (!term) return true;
@@ -155,7 +147,11 @@ export default function Catalog() {
           resource.category.en,
         ].join(" ").toLowerCase().includes(term);
       });
-  }, [state.resources, state.orders, range, filter, search]);
+  }, [state.resources, state.orders, range, scope, filter, search]);
+
+  const kits = useMemo(() => resources.filter((item) => isKit(item.resource)), [resources]);
+  const catalogItems = useMemo(() => resources.filter((item) => !isKit(item.resource)), [resources]);
+  const grouped = scope === "all" && filter === "all";
 
   function handleRange(field, value) {
     setDraft((prev) => {
@@ -169,20 +165,31 @@ export default function Catalog() {
   const cartCount = state.cart.items.length;
   const cartPreview = state.cart.items.slice(-2).reverse();
 
-  function statusOf(item) {
-    if (!item.availability) return { label: "Reservado", cls: "is-pending", available: false };
-    if (item.availability.availableCount > 0) return { label: "Disponible", cls: "is-available", available: true };
-    if (item.resource.units.length && item.resource.units.every((unit) => unit.status === "maintenance")) {
-      return { label: "En mantenimiento", cls: "is-pending", available: false };
-    }
-    return { label: "Reservado", cls: "is-reserved", available: false };
-  }
-
   return (
     <div className="f-container f-catalog-page">
       <div className="f-catalog-layout">
         <main className="f-catalog-main">
-          <AvailabilityBar range={draft} errors={validation.errors} onChange={handleRange} />
+          <AvailabilityBar
+            range={draft}
+            errors={validation.errors}
+            onChange={handleRange}
+            title={t("Disponibilidad primero")}
+          />
+
+          <div className="f-scope-tabs" role="tablist" aria-label={t("Tipo de recurso")}>
+            {SCOPES.map((entry) => (
+              <button
+                key={entry.key}
+                type="button"
+                role="tab"
+                aria-selected={scope === entry.key}
+                className={`f-scope-tab${scope === entry.key ? " is-active" : ""}`}
+                onClick={() => setScope(entry.key)}
+              >
+                {t(entry.label)}
+              </button>
+            ))}
+          </div>
 
           <div className="f-catalog-toolbar">
             <nav className="f-chips" aria-label={t("Categorías")}>
@@ -211,52 +218,63 @@ export default function Catalog() {
           </div>
 
           {resources.length ? (
-            <section className="f-resource-grid" aria-label={t("Recursos disponibles")}>
-              {resources.map((item) => {
-                const status = statusOf(item);
-                const facultyBlocked = item.resource.soloProfesores && currentUser?.role === "student";
-                const disabled = facultyBlocked || !status.available;
-                const extra = [
-                  item.resource.soloProfesores ? t("Solo profesores") : null,
-                  item.resource.extendedHours ? t("Horario extendido hasta 04:00") : null,
-                ].filter(Boolean).join(" · ");
-                return (
-                  <article
-                    className={`f-resource-card ${disabled ? "is-disabled" : ""}`}
-                    key={item.resource.id}
-                  >
-                    <button
-                      type="button"
-                      className="f-resource-media"
-                      onClick={() => !disabled && navigate(`/catalogo/${item.resource.id}`)}
-                      aria-label={t("Ver y reservar")}
-                    >
-                      <ResourceImage resource={item.resource} />
-                      <span className={`f-status ${status.cls}`}>{t(status.label)}</span>
-                    </button>
-                    <div className="f-resource-body">
-                      <h3>{pick(item.resource.name, lang)}</h3>
-                      <p>
-                        {pick(item.resource.description, lang)}
-                        {extra ? <span className="f-resource-extra"> · {extra}</span> : null}
-                      </p>
-                      <button
-                        type="button"
-                        className="f-btn f-btn-red f-btn-block f-btn-sm"
-                        disabled={disabled}
-                        onClick={() => {
-                          if (disabled) return;
-                          navigate(`/catalogo/${item.resource.id}`);
-                        }}
-                      >
-                        <Icon name="cart" size={16} />
-                        {status.available ? t("Ver y reservar") : t("No disponible")}
-                      </button>
+            grouped ? (
+              <div className="f-catalog-groups">
+                {kits.length ? (
+                  <section aria-label={t("Kits de producción")}>
+                    <header className="f-group-head">
+                      <h2>{t("Kits de producción")}</h2>
+                      <span>{t("{n} recursos", { n: kits.length })}</span>
+                    </header>
+                    <div className="f-resource-grid">
+                      {kits.map((item) => (
+                        <ResourceCard
+                          key={item.resource.id}
+                          item={item}
+                          currentUser={currentUser}
+                          navigate={navigate}
+                          t={t}
+                          lang={lang}
+                        />
+                      ))}
                     </div>
-                  </article>
-                );
-              })}
-            </section>
+                  </section>
+                ) : null}
+                {catalogItems.length ? (
+                  <section aria-label={t("Catálogo de equipos y espacios")}>
+                    <header className="f-group-head">
+                      <h2>{t("Catálogo de equipos y espacios")}</h2>
+                      <span>{t("{n} recursos", { n: catalogItems.length })}</span>
+                    </header>
+                    <div className="f-resource-grid">
+                      {catalogItems.map((item) => (
+                        <ResourceCard
+                          key={item.resource.id}
+                          item={item}
+                          currentUser={currentUser}
+                          navigate={navigate}
+                          t={t}
+                          lang={lang}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+              </div>
+            ) : (
+              <section className="f-resource-grid" aria-label={t("Recursos disponibles")}>
+                {resources.map((item) => (
+                  <ResourceCard
+                    key={item.resource.id}
+                    item={item}
+                    currentUser={currentUser}
+                    navigate={navigate}
+                    t={t}
+                    lang={lang}
+                  />
+                ))}
+              </section>
+            )
           ) : (
             <EmptyState
               icon="search"
@@ -269,6 +287,7 @@ export default function Catalog() {
                   onClick={() => {
                     setSearch("");
                     setFilter("all");
+                    setScope("all");
                   }}
                 >
                   {t("Limpiar filtros")}

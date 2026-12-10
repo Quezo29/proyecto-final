@@ -51,6 +51,7 @@ export default function AdminRequestDetail() {
     noPickupOrder,
     registerLate,
     removeOrderItem,
+    addOrderItem,
     reassignOrderItem,
   } = useStore();
   const { t, lang } = useI18n();
@@ -60,6 +61,10 @@ export default function AdminRequestDetail() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState("");
+  const [addItemOpen, setAddItemOpen] = useState(false);
+  const [addResourceId, setAddResourceId] = useState("");
+  const [addUnitId, setAddUnitId] = useState("");
+  const [addError, setAddError] = useState("");
   const [confirm, setConfirm] = useState(null);
   const [reassignItem, setReassignItem] = useState(null);
   const [reassignUnit, setReassignUnit] = useState("");
@@ -85,6 +90,28 @@ export default function AdminRequestDetail() {
     if (!order || order.status !== "pending") return [];
     return findApprovalConflicts(order, state.orders, state.resources);
   }, [order, state.orders, state.resources]);
+
+  // Recursos con unidades libres en el horario de la orden, para poder
+  // agregar ítems que el solicitante olvidó sin crear una segunda reserva.
+  const addOptions = useMemo(() => {
+    if (!order) return [];
+    const range = getOrderRange(order);
+    if (!range) return [];
+    const otherOrders = state.orders.filter((candidate) => candidate.id !== order.id);
+    return state.resources
+      .map((resource) => ({
+        resource,
+        units: resource.units.filter((unit) => {
+          if (unit.status !== "available") return false;
+          if (order.items.some((item) => item.unitId === unit.id)) return false;
+          return getUnitAvailability(resource, unit, range, otherOrders).available;
+        }),
+      }))
+      .filter((entry) => entry.units.length)
+      .filter((entry) => !(entry.resource.soloProfesores && requester?.role === "student"));
+  }, [order, requester, state.orders, state.resources]);
+
+  const addCandidate = addOptions.find((entry) => entry.resource.id === addResourceId);
 
   if (!order) {
     return (
@@ -186,6 +213,32 @@ export default function AdminRequestDetail() {
     setReassignUnit("");
   }
 
+  function openAddItem() {
+    setAddError("");
+    setAddUnitId("");
+    setAddResourceId(addOptions[0]?.resource.id || "");
+    setAddItemOpen(true);
+  }
+
+  function submitAddItem() {
+    if (!addResourceId || !addUnitId) {
+      setAddError(t("Selecciona un recurso y una unidad."));
+      return;
+    }
+    const result = addOrderItem(order.id, addResourceId, addUnitId);
+    if (!result.ok) {
+      setAddError(
+        result.error === "duplicate"
+          ? t("Esa unidad ya está en la orden.")
+          : t("No se pudo agregar el ítem. Revisa la disponibilidad.")
+      );
+      return;
+    }
+    toast(t("Ítem agregado al carrito de la orden."));
+    setAddItemOpen(false);
+    setAddUnitId("");
+  }
+
   return (
     <div className="f-review">
       <article className="f-card f-review-card">
@@ -213,13 +266,21 @@ export default function AdminRequestDetail() {
           </div>
         ) : null}
 
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+        <div className="f-review-items-head">
           <h2 style={{ margin: 0, fontSize: 14 }}>{t("Ítems solicitados ({n})", { n: order.items.length })}</h2>
           {isPending ? (
-            <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={() => setEditing((value) => !value)}>
-              <Icon name={editing ? "check" : "edit"} size={15} />
-              {editing ? t("Guardar cambios") : t("Editar carrito")}
-            </button>
+            <div className="f-review-items-actions">
+              {editing ? (
+                <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={openAddItem}>
+                  <Icon name="plus" size={15} />
+                  {t("Agregar ítem")}
+                </button>
+              ) : null}
+              <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={() => setEditing((value) => !value)}>
+                <Icon name={editing ? "check" : "edit"} size={15} />
+                {editing ? t("Guardar cambios") : t("Editar carrito")}
+              </button>
+            </div>
           ) : null}
         </div>
 
@@ -434,6 +495,62 @@ export default function AdminRequestDetail() {
           />
         </label>
         {rejectError ? <p className="f-inline-error">{rejectError}</p> : null}
+      </Modal>
+
+      <Modal
+        open={addItemOpen}
+        onClose={() => setAddItemOpen(false)}
+        title={t("Agregar ítem al carrito")}
+        description={t("Solo se muestran unidades libres para el horario de la orden.")}
+        size="md"
+        footer={
+          <>
+            <button type="button" className="f-btn f-btn-outline" onClick={() => setAddItemOpen(false)}>{t("Cancelar")}</button>
+            <button type="button" className="f-btn f-btn-red" onClick={submitAddItem} disabled={!addUnitId || !addResourceId}>{t("Agregar a la orden")}</button>
+          </>
+        }
+      >
+        {addOptions.length ? (
+          <>
+            <label className="f-field">
+              <span>{t("Recurso")}</span>
+              <select
+                value={addResourceId}
+                onChange={(event) => {
+                  setAddResourceId(event.target.value);
+                  setAddUnitId("");
+                  setAddError("");
+                }}
+              >
+                {addOptions.map((entry) => (
+                  <option key={entry.resource.id} value={entry.resource.id}>
+                    {pick(entry.resource.name, lang)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="f-add-units">
+              <p className="f-field-label">{t("Unidad")}</p>
+              <div className="f-unit-row">
+                {(addCandidate?.units || []).map((unit) => (
+                  <button
+                    key={unit.id}
+                    type="button"
+                    className={`f-unit ${addUnitId === unit.id ? "is-selected" : ""}`}
+                    aria-pressed={addUnitId === unit.id}
+                    onClick={() => { setAddUnitId(unit.id); setAddError(""); }}
+                  >
+                    {addUnitId === unit.id ? <Icon name="check" size={14} /> : null}
+                    <span className="f-mono">{unit.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            {addError ? <p className="f-inline-error">{addError}</p> : null}
+          </>
+        ) : (
+          <InfoCallout tone="warning" icon="alert">{t("No hay unidades libres para este horario.")}</InfoCallout>
+        )}
       </Modal>
 
       <Modal
