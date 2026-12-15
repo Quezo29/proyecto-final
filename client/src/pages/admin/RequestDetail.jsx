@@ -4,7 +4,14 @@ import { useStore } from "../../lib/store";
 import { useI18n } from "../../lib/useI18n";
 import { getResource, pick } from "../../data/catalog";
 import { formatDateTime, formatTimeRange } from "../../lib/dates";
-import { findApprovalConflicts, getOrderRange, getUnitAvailability } from "../../lib/availability";
+import {
+  canMarkNoPickup,
+  canRegisterLate,
+  findApprovalConflicts,
+  getOrderRange,
+  getUnitAvailability,
+  isApprovalExpired,
+} from "../../lib/availability";
 import Icon from "../../components/Icon";
 import {
   Avatar,
@@ -61,6 +68,9 @@ export default function AdminRequestDetail() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState("");
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelError, setCancelError] = useState("");
   const [addItemOpen, setAddItemOpen] = useState(false);
   const [addResourceId, setAddResourceId] = useState("");
   const [addUnitId, setAddUnitId] = useState("");
@@ -129,6 +139,9 @@ export default function AdminRequestDetail() {
   const isPending = order.status === "pending";
   const isApproved = order.status === "approved";
   const isInProgress = order.status === "in_progress";
+  const expired = isPending && isApprovalExpired(order);
+  const showNoPickup = canMarkNoPickup(order);
+  const showLate = canRegisterLate(order);
 
   function runAction(action, successMessage) {
     setBusy(true);
@@ -138,6 +151,7 @@ export default function AdminRequestDetail() {
       setConfirm(null);
       if (!result.ok) {
         if (result.error === "conflict") toast(t("No se puede aprobar: hay ítems sin disponibilidad."), "error");
+        else if (result.error === "expired") toast(t("La hora de retiro ya pasó. Solo puedes rechazar esta solicitud."), "error");
         else if (result.error === "active-reservations") toast(t("No se puede cambiar el estado de una unidad con reservas activas."), "error");
         else toast(t("Ocurrió un error. Inténtalo de nuevo."), "error");
         return;
@@ -149,6 +163,10 @@ export default function AdminRequestDetail() {
   function askApprove() {
     if (!order.items.length) {
       toast(t("La orden no tiene ítems. Agrega o rechaza la solicitud."), "error");
+      return;
+    }
+    if (expired) {
+      toast(t("La hora de retiro ya pasó. Solo puedes rechazar esta solicitud."), "error");
       return;
     }
     if (conflicts.length) {
@@ -180,6 +198,25 @@ export default function AdminRequestDetail() {
       setRejectOpen(false);
       setRejectReason("");
       toast(t("Orden rechazada. El motivo se envió al solicitante."));
+    }, 300);
+  }
+
+  function submitCancel() {
+    if (!cancelReason.trim()) {
+      setCancelError(t("Escribe el motivo de la cancelación."));
+      return;
+    }
+    setBusy(true);
+    window.setTimeout(() => {
+      const result = setOrderStatus(order.id, "cancelled", cancelReason);
+      setBusy(false);
+      if (!result.ok) {
+        setCancelError(t("Ocurrió un error. Inténtalo de nuevo."));
+        return;
+      }
+      setCancelOpen(false);
+      setCancelReason("");
+      toast(t("Orden cancelada. El motivo se envió al solicitante."));
     }, 300);
   }
 
@@ -260,6 +297,12 @@ export default function AdminRequestDetail() {
           <span className="f-status">{t("Confiabilidad {n}%", { n: requester?.reliability || 0 })}</span>
         </div>
 
+        {expired ? (
+          <div className="f-alert is-warning" style={{ marginBottom: 14 }}>
+            <span>{t("La hora de retiro ya pasó. Solo puedes rechazar esta solicitud.")}</span>
+          </div>
+        ) : null}
+
         {conflicts.length ? (
           <div className="f-alert is-danger" style={{ marginBottom: 14 }}>
             <span>{t("Hay unidades no disponibles. Edita el carrito o rechaza la solicitud.")}</span>
@@ -337,7 +380,7 @@ export default function AdminRequestDetail() {
             <button
               type="button"
               className="f-btn f-btn-red"
-              disabled={busy || Boolean(conflicts.length)}
+              disabled={busy || expired || Boolean(conflicts.length)}
               onClick={askApprove}
             >
               <Icon name="check" size={17} />
@@ -374,7 +417,7 @@ export default function AdminRequestDetail() {
                 {t("Registrar devolución")}
               </button>
             ) : null}
-            {isApproved ? (
+            {showNoPickup ? (
               <button type="button" className="f-btn f-btn-outline" onClick={() => setConfirm({
                 title: t("¿Cerrar por no retirado?"),
                 text: t("La orden se cerrará como Cancelada con motivo No retirado y los ítems quedarán libres."),
@@ -386,7 +429,7 @@ export default function AdminRequestDetail() {
                 {t("No retirado")}
               </button>
             ) : null}
-            {isApproved || isInProgress ? (
+            {showLate ? (
               <button type="button" className="f-btn f-btn-ghost" onClick={() => setConfirm({
                 title: t("¿Registrar retraso?"),
                 text: t("Se registrará un incidente y se bloqueará la cuenta del solicitante por 2 semanas."),
@@ -399,15 +442,8 @@ export default function AdminRequestDetail() {
                 {t("Registrar retraso")}
               </button>
             ) : null}
-            {isApproved || isInProgress ? (
-              <button type="button" className="f-btn f-btn-ghost" onClick={() => setConfirm({
-                title: t("¿Cancelar la orden?"),
-                text: t("La orden se cancelará y los ítems quedarán libres."),
-                label: t("Cancelar orden"),
-                tone: "danger",
-                action: () => setOrderStatus(order.id, "cancelled"),
-                success: t("Orden cancelada."),
-              })}>
+            {isApproved ? (
+              <button type="button" className="f-btn f-btn-ghost" onClick={() => { setCancelError(""); setCancelOpen(true); }}>
                 {t("Cancelar orden")}
               </button>
             ) : null}
@@ -415,7 +451,7 @@ export default function AdminRequestDetail() {
         )}
       </article>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 280px", gap: 16 }}>
+      <div className="f-review-bottom">
         <article className="f-card f-review-card">
           <h2 style={{ marginTop: 0, fontSize: 15 }}>{t("Historial de la orden")}</h2>
           <ol className="f-timeline">
@@ -495,6 +531,31 @@ export default function AdminRequestDetail() {
           />
         </label>
         {rejectError ? <p className="f-inline-error">{rejectError}</p> : null}
+      </Modal>
+
+      <Modal
+        open={cancelOpen}
+        onClose={() => { setCancelOpen(false); setCancelError(""); }}
+        title={t("¿Cancelar la orden {code}?", { code: order.id })}
+        description={t("La orden se cancelará y los ítems quedarán libres. El solicitante recibirá el motivo por correo.")}
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="f-btn f-btn-outline" onClick={() => setCancelOpen(false)}>{t("Volver")}</button>
+            <button type="button" className="f-btn f-btn-red" onClick={submitCancel} disabled={busy}>{t("Cancelar orden")}</button>
+          </>
+        }
+      >
+        <label className="f-field">
+          <span>{t("Motivo de la cancelación")}</span>
+          <textarea
+            rows={4}
+            value={cancelReason}
+            onChange={(event) => { setCancelReason(event.target.value); setCancelError(""); }}
+            placeholder={t("Ej. El equipo se dañó y no hay reemplazo.")}
+          />
+        </label>
+        {cancelError ? <p className="f-inline-error">{cancelError}</p> : null}
       </Modal>
 
       <Modal

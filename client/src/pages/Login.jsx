@@ -1,11 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useStore } from "../lib/store";
+import { DEMO_PASSWORD, useStore } from "../lib/store";
 import { useI18n } from "../lib/useI18n";
 import Icon from "../components/Icon";
 import { useToast } from "../components/ui";
-
-const DEMO_PASSWORD = "cocoa-reserva";
 
 export default function Login() {
   const { currentUser, login, demoLogin, state, setLang } = useStore();
@@ -47,6 +45,8 @@ export default function Login() {
       if (!result.ok) {
         if (result.error === "email") {
           setError(t("Usa tu correo institucional @estud.usfq.edu.ec o @usfq.edu.ec."));
+        } else if (result.error === "password") {
+          setFieldErrors({ password: t("Contraseña incorrecta.") });
         } else if (result.error === "not-found") {
           setError(t("No encontramos una cuenta activa con ese correo. Usa el acceso de demostración."));
         } else {

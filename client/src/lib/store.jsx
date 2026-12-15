@@ -10,8 +10,11 @@ import {
   validateRange,
 } from "./dates";
 import {
+  canMarkNoPickup,
+  canRegisterLate,
   findApprovalConflicts,
   getOrderRange,
+  isApprovalExpired,
   getUnitAvailability,
   getUnitReservations,
   isBlockingOrder,
@@ -19,6 +22,8 @@ import {
 } from "./availability";
 
 const STORAGE_KEY = "cocoa-reserva-state-v1";
+export const DEMO_PASSWORD = "cocoa-reserva";
+const BODEGA_EMAIL = "bodega@usfq.edu.ec";
 const StoreContext = createContext(null);
 
 function hydrateState() {
@@ -47,9 +52,25 @@ function hydrateState() {
       }),
       ...RESOURCES.filter((resource) => !savedById.has(resource.id)),
     ];
+    // Un horario guardado que ya empezó no sirve para una nueva solicitud.
+    const savedRange = parsed.draftRange;
+    const savedStart = savedRange && parseDateTime(savedRange.fromDate, savedRange.fromTime);
+    const draftRange = savedStart && savedStart.getTime() > Date.now() ? savedRange : seed.draftRange;
+    const users = parsed.users || seed.users;
+    const session = parsed.session || seed.session;
+    const sessionUser = users.find((user) => user.id === session.userId);
     return {
       ...seed,
       ...parsed,
+      session: {
+        ...session,
+        adminId:
+          session.adminId !== undefined
+            ? session.adminId
+            : sessionUser?.role === "admin"
+              ? sessionUser.id
+              : null,
+      },
       resources,
       // Renombra el correo del estudiante demo en estados ya guardados.
       users: (parsed.users || seed.users).map((user) =>
@@ -58,7 +79,7 @@ function hydrateState() {
           : user
       ),
       cart: parsed.cart || { items: [], note: "", updatedAt: null },
-      draftRange: parsed.draftRange || seed.draftRange,
+      draftRange,
     };
   } catch {
     return createSeedState();
@@ -87,6 +108,10 @@ function emailSubject(type, order) {
       return `Tu reserva ${order.id} fue rechazada`;
     case "cancelled":
       return `Tu reserva ${order.id} fue cancelada`;
+    case "cancelled_notice":
+      return `El solicitante canceló la reserva ${order.id}`;
+    case "edited":
+      return `Bodega COCOA modificó tu solicitud ${order.id}`;
     case "no_pickup":
       return `Tu reserva ${order.id} fue cerrada por no retirado`;
     case "late":
@@ -107,7 +132,13 @@ function emailBody(type, order, detail = "") {
     case "rejected":
       return `El administrador rechazó la orden. Motivo: ${detail || "No especificado"}.`;
     case "cancelled":
-      return "La reserva se canceló y los ítems quedaron libres.";
+      return detail
+        ? `La reserva se canceló y los ítems quedaron libres. Motivo: ${detail}.`
+        : "La reserva se canceló y los ítems quedaron libres.";
+    case "cancelled_notice":
+      return `El solicitante canceló la reserva ${order.id}. Los ítems quedaron libres.`;
+    case "edited":
+      return `Bodega COCOA cambió los ítems de tu solicitud: ${detail}. Revisa el detalle en Mis reservas.`;
     case "no_pickup":
       return "No se registró el retiro dentro de la tolerancia de 30 minutos. La orden se cerró como Cancelada con motivo No retirado.";
     case "late":
@@ -125,7 +156,7 @@ function buildEmail(type, order, user, detail = "") {
   return {
     id: uniqueId("mail"),
     orderId: order.id,
-    to: user?.email || "bodega@usfq.edu.ec",
+    to: user?.email || BODEGA_EMAIL,
     subject: emailSubject(type, order),
     body: emailBody(type, order, detail),
     type,
@@ -190,6 +221,8 @@ export function StoreProvider({ children }) {
       if (!password) return { ok: false, error: "password" };
       const user = state.users.find((candidate) => candidate.email.toLowerCase() === normalized);
       if (!user) return { ok: false, error: "not-found" };
+      // Prototipo: todas las cuentas comparten la contraseña de demostración.
+      if (password !== DEMO_PASSWORD) return { ok: false, error: "password" };
       if (view === "admin" && user.role !== "admin") return { ok: false, error: "not-admin" };
       const nextView = user.role === "admin" ? "admin" : "student";
       setState((prev) => ({
@@ -198,6 +231,8 @@ export function StoreProvider({ children }) {
           userId: user.id,
           view: nextView,
           returnUserId: nextView === "admin" ? prev.session.userId || "u-ricardo" : user.id,
+          // Solo una sesión iniciada por un administrador puede alternar vistas.
+          adminId: user.role === "admin" ? user.id : null,
         },
       }));
       return { ok: true, user };
@@ -209,7 +244,7 @@ export function StoreProvider({ children }) {
     (role = "student") => {
       const email =
         role === "admin" ? "bodega@usfq.edu.ec" : "rquezada@estud.usfq.edu.ec";
-      return login({ email, password: "demo1234", view: role });
+      return login({ email, password: DEMO_PASSWORD, view: role });
     },
     [login]
   );
@@ -217,29 +252,32 @@ export function StoreProvider({ children }) {
   const logout = useCallback(() => {
     setState((prev) => ({
       ...prev,
-      session: { userId: null, view: "student", returnUserId: "u-ricardo" },
+      session: { userId: null, view: "student", returnUserId: "u-ricardo", adminId: null },
     }));
   }, []);
 
   const switchView = useCallback(
     (view) => {
       setState((prev) => {
+        const adminId = prev.session.adminId;
+        const admin = adminId ? prev.users.find((user) => user.id === adminId && user.role === "admin") : null;
+        // Un estudiante no puede entrar al panel: solo vuelve quien inició sesión como administrador.
+        if (!admin) return prev;
         if (view === "admin") {
-          const admin = prev.users.find((user) => user.role === "admin");
-          if (!admin) return prev;
           return {
             ...prev,
             session: {
               userId: admin.id,
               view: "admin",
-              returnUserId: prev.session.userId || prev.session.returnUserId || "u-ricardo",
+              returnUserId: prev.session.returnUserId || "u-ricardo",
+              adminId,
             },
           };
         }
         const studentId = prev.session.returnUserId || "u-ricardo";
         return {
           ...prev,
-          session: { userId: studentId, view: "student", returnUserId: studentId },
+          session: { userId: studentId, view: "student", returnUserId: studentId, adminId },
         };
       });
     },
@@ -400,7 +438,12 @@ export function StoreProvider({ children }) {
       setState((prev) => ({
         ...prev,
         orders: prev.orders.map((candidate) => (candidate.id === orderId ? updated : candidate)),
-        emails: [buildEmail("cancelled", updated, currentUser), ...prev.emails].slice(0, 60),
+        // Confirmación al solicitante y aviso a bodega (regla 10 del PRD).
+        emails: [
+          buildEmail("cancelled_notice", updated, null),
+          buildEmail("cancelled", updated, currentUser),
+          ...prev.emails,
+        ].slice(0, 60),
       }));
       return { ok: true, order: updated };
     },
@@ -415,6 +458,7 @@ export function StoreProvider({ children }) {
       if (!order) return { ok: false, error: "missing" };
       if (order.status !== "pending") return { ok: false, error: "status" };
       if (!order.items.length) return { ok: false, error: "empty" };
+      if (isApprovalExpired(order)) return { ok: false, error: "expired" };
       const conflicts = findApprovalConflicts(order, state.orders, state.resources);
       if (conflicts.length) return { ok: false, error: "conflict", conflicts };
       const requester = state.users.find((user) => user.id === order.userId);
@@ -455,26 +499,29 @@ export function StoreProvider({ children }) {
   );
 
   const setOrderStatus = useCallback(
-    (orderId, status) => {
+    (orderId, status, reason = "") => {
       const order = state.orders.find((candidate) => candidate.id === orderId);
       if (!order) return { ok: false, error: "missing" };
+      // Una orden En curso tiene el equipo fuera: solo puede cerrarse con la devolución.
       const allowed = {
         approved: ["in_progress", "cancelled"],
-        in_progress: ["returned", "cancelled"],
+        in_progress: ["returned"],
         pending: ["cancelled"],
       };
       if (!allowed[order.status]?.includes(status)) return { ok: false, error: "status" };
+      const cancelReason = reason.trim();
+      if (status === "cancelled" && !cancelReason) return { ok: false, error: "reason" };
       const event = status === "in_progress" ? "in_progress" : status === "returned" ? "returned" : "cancelled";
       const requester = state.users.find((user) => user.id === order.userId);
       const updated = {
-        ...pushHistory(order, event, adminName),
+        ...pushHistory(order, event, adminName, status === "cancelled" ? cancelReason : ""),
         status,
-        cancellationReason: status === "cancelled" ? "Cancelada por administración" : order.cancellationReason,
+        cancellationReason: status === "cancelled" ? cancelReason : order.cancellationReason,
       };
       setState((prev) => ({
         ...prev,
         orders: prev.orders.map((candidate) => (candidate.id === orderId ? updated : candidate)),
-        emails: [buildEmail(event, updated, requester), ...prev.emails].slice(0, 60),
+        emails: [buildEmail(event, updated, requester, cancelReason), ...prev.emails].slice(0, 60),
       }));
       return { ok: true, order: updated };
     },
@@ -485,7 +532,8 @@ export function StoreProvider({ children }) {
     (orderId) => {
       const order = state.orders.find((candidate) => candidate.id === orderId);
       if (!order) return { ok: false, error: "missing" };
-      if (!["pending", "approved"].includes(order.status)) return { ok: false, error: "status" };
+      if (order.status !== "approved") return { ok: false, error: "status" };
+      if (!canMarkNoPickup(order)) return { ok: false, error: "too-early" };
       const requester = state.users.find((user) => user.id === order.userId);
       const updated = {
         ...pushHistory(order, "no_pickup", adminName),
@@ -506,7 +554,7 @@ export function StoreProvider({ children }) {
     (orderId) => {
       const order = state.orders.find((candidate) => candidate.id === orderId);
       if (!order) return { ok: false, error: "missing" };
-      if (!["approved", "in_progress"].includes(order.status)) return { ok: false, error: "status" };
+      if (!canRegisterLate(order)) return { ok: false, error: "status" };
       const requester = state.users.find((user) => user.id === order.userId);
       const incident = {
         id: uniqueId("inc"),
@@ -536,24 +584,37 @@ export function StoreProvider({ children }) {
     [adminName, state.orders, state.users]
   );
 
+  // Guarda la orden editada por bodega y avisa al solicitante del cambio.
+  const notifyEdit = useCallback(
+    (updated, detail) => {
+      const requester = state.users.find((user) => user.id === updated.userId);
+      setState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((candidate) => (candidate.id === updated.id ? updated : candidate)),
+        emails: [buildEmail("edited", updated, requester, detail), ...prev.emails].slice(0, 60),
+      }));
+    },
+    [state.users]
+  );
+
   const removeOrderItem = useCallback(
     (orderId, itemId) => {
       const order = state.orders.find((candidate) => candidate.id === orderId);
       if (!order) return { ok: false, error: "missing" };
       if (order.status !== "pending") return { ok: false, error: "status" };
+      const removed = order.items.find((item) => item.id === itemId);
+      if (!removed) return { ok: false, error: "item" };
+      const detail = `Ítem quitado: ${removed.name.es} ${removed.unitLabel}`;
       const updated = pushHistory(
         { ...order, items: order.items.filter((item) => item.id !== itemId) },
         "edited",
         adminName,
-        "Ítem eliminado del carrito"
+        detail
       );
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((candidate) => (candidate.id === orderId ? updated : candidate)),
-      }));
+      notifyEdit(updated, detail);
       return { ok: true, order: updated };
     },
-    [adminName, state.orders]
+    [adminName, notifyEdit, state.orders]
   );
 
   const addOrderItem = useCallback(
@@ -584,19 +645,17 @@ export function StoreProvider({ children }) {
         unitLabel: unit.label,
         kind: resource.kind,
       };
+      const detail = `Ítem agregado: ${resource.name.es} ${unit.label}`;
       const updated = pushHistory(
         { ...order, items: [...order.items, item] },
         "edited",
         adminName,
-        `Ítem agregado: ${resource.name.es} ${unit.label}`
+        detail
       );
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((candidate) => (candidate.id === orderId ? updated : candidate)),
-      }));
+      notifyEdit(updated, detail);
       return { ok: true, order: updated, item };
     },
-    [adminName, state.orders, state.resources]
+    [adminName, notifyEdit, state.orders, state.resources]
   );
 
   const reassignOrderItem = useCallback(
@@ -612,6 +671,7 @@ export function StoreProvider({ children }) {
       const range = getOrderRange(order);
       const availability = getUnitAvailability(resource, unit, range, state.orders.filter((o) => o.id !== orderId));
       if (!availability.available) return { ok: false, error: "unavailable" };
+      const detail = `${item.name.es}: unidad ${item.unitLabel} reasignada a ${unit.label}`;
       const updated = pushHistory(
         {
           ...order,
@@ -623,15 +683,12 @@ export function StoreProvider({ children }) {
         },
         "edited",
         adminName,
-        `Unidad reasignada a ${unit.label}`
+        detail
       );
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((candidate) => (candidate.id === orderId ? updated : candidate)),
-      }));
+      notifyEdit(updated, detail);
       return { ok: true, order: updated };
     },
-    [adminName, state.orders, state.resources]
+    [adminName, notifyEdit, state.orders, state.resources]
   );
 
   const setUnitStatus = useCallback(

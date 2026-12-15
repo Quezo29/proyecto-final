@@ -1,4 +1,4 @@
-import { parseDateTime, rangesOverlap } from "./dates";
+import { PICKUP_TOLERANCE_MINUTES, parseDateTime, rangesOverlap, requiresExtendedHours } from "./dates";
 
 export const BLOCKING_STATUSES = ["approved", "in_progress"];
 
@@ -11,6 +11,27 @@ export function getOrderRange(order) {
   const end = parseDateTime(order.toDate, order.toTime);
   if (!start || !end) return null;
   return { start, end };
+}
+
+const TOLERANCE_MS = PICKUP_TOLERANCE_MINUTES * 60 * 1000;
+
+// Una solicitud pendiente ya no se puede aprobar cuando pasó la tolerancia de retiro.
+export function isApprovalExpired(order, now = Date.now()) {
+  const range = getOrderRange(order);
+  return Boolean(range) && now > range.start.getTime() + TOLERANCE_MS;
+}
+
+// "No retirado" solo aplica a una orden aprobada después de los 30 minutos de tolerancia.
+export function canMarkNoPickup(order, now = Date.now()) {
+  return order.status === "approved" && isApprovalExpired(order, now);
+}
+
+// El retraso se registra una sola vez, con el equipo fuera y 30 minutos después de la devolución.
+export function canRegisterLate(order, now = Date.now()) {
+  if (order.status !== "in_progress") return false;
+  if (order.history.some((event) => event.event === "late")) return false;
+  const range = getOrderRange(order);
+  return Boolean(range) && now >= range.end.getTime() + TOLERANCE_MS;
 }
 
 export function orderHasUnit(order, resourceId, unitId) {
@@ -29,6 +50,9 @@ export function getUnitAvailability(resource, unit, range, orders) {
   }
   if (!range?.start || !range?.end) {
     return { available: false, reason: "invalid-range", unit };
+  }
+  if (!resource.extendedHours && requiresExtendedHours(range.end)) {
+    return { available: false, reason: "hours", unit };
   }
   const conflict = orders.find((order) => {
     if (!isBlockingOrder(order)) return false;

@@ -1087,6 +1087,14 @@ h1, h2, h3, h4 {
   color: var(--f-muted);
 }
 
+.f-avail-note.is-error {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fdecec;
+  color: #b42318;
+  font-weight: 700;
+}
+
 .f-avail-range {
   margin: 4px 0 0;
   font-size: 13px;
@@ -2242,6 +2250,38 @@ h1, h2, h3, h4 {
 .f-review {
   display: grid;
   gap: 16px;
+  min-width: 0;
+}
+
+/* Las tarjetas no deben ensanchar la columna en pantallas pequeñas. */
+.f-review > *,
+.f-review-bottom > * {
+  min-width: 0;
+}
+
+.f-review-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+}
+
+@media (max-width: 860px) {
+  .f-review-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.f-review-user > div {
+  min-width: 0;
+}
+
+.f-review-user span {
+  overflow-wrap: anywhere;
+}
+
+/* El avatar es un span: no debe heredar el display:block de los textos. */
+.f-review-user .avatar {
+  display: inline-flex;
 }
 
 .f-review-card {
@@ -2285,7 +2325,7 @@ h1, h2, h3, h4 {
   font-size: 13px;
 }
 
-.f-review-user span {
+.f-review-user span:not(.avatar) {
   display: block;
   font-size: 11px;
   color: var(--f-muted);

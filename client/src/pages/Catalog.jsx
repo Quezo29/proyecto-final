@@ -43,18 +43,23 @@ function matchesScope(resource, scope) {
 }
 
 function statusOf(item) {
-  if (!item.availability) return { label: "Reservado", cls: "is-pending", available: false };
+  // Sin un horario válido no sabemos la disponibilidad: no lo mostramos como reservado.
+  if (!item.availability) return { label: "Revisa el horario", cls: "is-pending", available: false };
   if (item.availability.availableCount > 0) return { label: "Disponible", cls: "is-available", available: true };
   if (item.resource.units.length && item.resource.units.every((unit) => unit.status === "maintenance")) {
     return { label: "En mantenimiento", cls: "is-pending", available: false };
   }
+  const units = item.availability.units;
+  if (units.some((unit) => unit.availability.reason === "hours")) {
+    return { label: "Solo hasta 17:20", cls: "is-pending", available: false };
+  }
   return { label: "Reservado", cls: "is-reserved", available: false };
 }
 
-function ResourceCard({ item, currentUser, navigate, t, lang }) {
+function ResourceCard({ item, currentUser, accountBlocked, navigate, t, lang }) {
   const status = statusOf(item);
   const facultyBlocked = item.resource.soloProfesores && currentUser?.role === "student";
-  const disabled = facultyBlocked || !status.available;
+  const disabled = facultyBlocked || accountBlocked || !status.available;
   const extra = [
     item.resource.soloProfesores ? t("Solo profesores") : null,
     item.resource.extendedHours ? t("Horario extendido hasta 04:00") : null,
@@ -87,7 +92,13 @@ function ResourceCard({ item, currentUser, navigate, t, lang }) {
           }}
         >
           <Icon name="cart" size={16} />
-          {status.available ? t("Ver y reservar") : t("No disponible")}
+          {accountBlocked
+            ? t("Cuenta bloqueada")
+            : facultyBlocked
+              ? t("Solo profesores")
+              : status.available
+                ? t("Ver y reservar")
+                : t("No disponible")}
         </button>
       </div>
     </article>
@@ -119,6 +130,7 @@ export default function Catalog() {
 
   const validation = validateRange(draft, lang);
   const range = validation.valid ? validation : null;
+  const accountBlocked = Boolean(currentUser?.blockedUntil && currentUser.blockedUntil >= todayISO());
 
   useEffect(() => {
     if (validation.valid) setDraftRange(draft);
@@ -169,6 +181,13 @@ export default function Catalog() {
     <div className="f-container f-catalog-page">
       <div className="f-catalog-layout">
         <main className="f-catalog-main">
+          {accountBlocked ? (
+            <div className="f-blocked-banner" role="alert">
+              {t("Tu cuenta está bloqueada hasta el {date}. Puedes ver el catálogo, pero no crear reservas. Contacta a Bodega COCOA.", {
+                date: formatDate(currentUser.blockedUntil, lang),
+              })}
+            </div>
+          ) : null}
           <AvailabilityBar
             range={draft}
             errors={validation.errors}
@@ -232,6 +251,7 @@ export default function Catalog() {
                           key={item.resource.id}
                           item={item}
                           currentUser={currentUser}
+                          accountBlocked={accountBlocked}
                           navigate={navigate}
                           t={t}
                           lang={lang}
@@ -252,6 +272,7 @@ export default function Catalog() {
                           key={item.resource.id}
                           item={item}
                           currentUser={currentUser}
+                          accountBlocked={accountBlocked}
                           navigate={navigate}
                           t={t}
                           lang={lang}
@@ -268,6 +289,7 @@ export default function Catalog() {
                     key={item.resource.id}
                     item={item}
                     currentUser={currentUser}
+                    accountBlocked={accountBlocked}
                     navigate={navigate}
                     t={t}
                     lang={lang}

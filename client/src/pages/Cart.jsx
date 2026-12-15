@@ -119,9 +119,11 @@ export default function Cart() {
               <p className="f-cart-unit-meta">
                 {availability?.available
                   ? t("Disponible")
-                  : range
-                    ? t("Ya no disponible")
-                    : t("Revisa el horario.")}
+                  : !range
+                    ? t("Revisa el horario.")
+                    : availability?.reason === "hours"
+                      ? t("Solo se devuelve hasta las 17:20.")
+                      : t("Ya no disponible")}
               </p>
             </div>
             <button type="button" className="f-btn f-btn-outline f-btn-sm" onClick={() => setRemoveTarget(item)}>

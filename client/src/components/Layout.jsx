@@ -70,23 +70,26 @@ function AccountMenu({ dark = false, showRole = false }) {
             {t(currentUser.role === "admin" ? "Administrador" : currentUser.role === "professor" ? "Profesor" : "Estudiante")}
           </div>
           <div className="f-account-divider" />
-          <button
-            type="button"
-            className="f-account-item"
-            onClick={() => {
-              setOpen(false);
-              if (state.session.view === "student") {
-                switchView("admin");
-                navigate("/admin");
-              } else {
-                switchView("student");
-                navigate("/inicio");
-              }
-            }}
-          >
-            <Icon name={state.session.view === "student" ? "shield" : "user"} size={17} />
-            {state.session.view === "student" ? t("Cambiar a administración") : t("Cambiar a estudiante")}
-          </button>
+          {/* Solo quien inició sesión como administrador puede alternar vistas. */}
+          {state.session.adminId ? (
+            <button
+              type="button"
+              className="f-account-item"
+              onClick={() => {
+                setOpen(false);
+                if (state.session.view === "student") {
+                  switchView("admin");
+                  navigate("/admin");
+                } else {
+                  switchView("student");
+                  navigate("/inicio");
+                }
+              }}
+            >
+              <Icon name={state.session.view === "student" ? "shield" : "user"} size={17} />
+              {state.session.view === "student" ? t("Volver a administración") : t("Ver como estudiante (demo)")}
+            </button>
+          ) : null}
           <button
             type="button"
             className="f-account-item"

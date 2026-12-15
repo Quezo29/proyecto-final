@@ -152,6 +152,23 @@ export function timeOptions(start, end, stepMinutes = 30, extra = []) {
 
 export const PICKUP_TIMES = timeOptions("08:30", "17:00", 30);
 export const RETURN_TIMES = timeOptions("08:30", "17:00", 30, ["17:20"]);
+// Equipos fijos con horario extendido: devolución después de las 17:20 y
+// hasta las 04:00 (del día siguiente). Se listan en orden cronológico.
+export const EXTENDED_RETURN_TIMES = [
+  ...timeOptions("17:30", "23:30", 30),
+  ...timeOptions("00:00", "04:00", 30),
+];
+export const PICKUP_TOLERANCE_MINUTES = 30;
+
+const REGULAR_DAY_START = 8 * 60 + 30;
+const REGULAR_DAY_END = 17 * 60 + 20;
+
+// Una devolución fuera de 08:30–17:20 solo es válida para equipos con horario extendido.
+export function requiresExtendedHours(end) {
+  if (!end) return false;
+  const minutes = end.getHours() * 60 + end.getMinutes();
+  return minutes < REGULAR_DAY_START || minutes > REGULAR_DAY_END;
+}
 
 export function minutesBetween(a, b) {
   return Math.round((b.getTime() - a.getTime()) / 60000);
@@ -177,7 +194,7 @@ export function rangeFromInputs({ fromDate, fromTime, toDate, toTime }) {
   return { start, end, fromDate, fromTime, toDate, toTime };
 }
 
-export function validateRange({ fromDate, fromTime, toDate, toTime }, lang = "es") {
+export function validateRange({ fromDate, fromTime, toDate, toTime }, lang = "es", now = new Date()) {
   const errors = {};
   if (!fromDate) errors.fromDate = lang === "en" ? "Choose a pickup date." : "Elige una fecha de retiro.";
   if (!toDate) errors.toDate = lang === "en" ? "Choose a return date." : "Elige una fecha de devolución.";
@@ -194,11 +211,17 @@ export function validateRange({ fromDate, fromTime, toDate, toTime }, lang = "es
   if (!PICKUP_TIMES.includes(fromTime)) {
     errors.fromTime = lang === "en" ? "The last pickup is at 17:00." : "El último retiro es a las 17:00.";
   }
-  if (!RETURN_TIMES.includes(toTime)) {
+  if (!RETURN_TIMES.includes(toTime) && !EXTENDED_RETURN_TIMES.includes(toTime)) {
     errors.toTime = lang === "en" ? "Choose a valid return time." : "Elige una hora de devolución válida.";
   }
   const start = parseDateTime(fromDate, fromTime);
   const end = parseDateTime(toDate, toTime);
+  if (start && !errors.fromDate && !errors.fromTime && start.getTime() < now.getTime()) {
+    errors.fromTime =
+      lang === "en"
+        ? "That pickup time has already passed. Choose a later time."
+        : "Esa hora de retiro ya pasó. Elige una hora posterior.";
+  }
   if (start && end) {
     if (end <= start) {
       errors.toDate = lang === "en" ? "The return must be after the pickup." : "La devolución debe ser posterior al retiro.";

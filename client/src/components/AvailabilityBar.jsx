@@ -1,5 +1,5 @@
 import React from "react";
-import { PICKUP_TIMES, RETURN_TIMES, formatTimeRange, todayISO } from "../lib/dates";
+import { EXTENDED_RETURN_TIMES, PICKUP_TIMES, RETURN_TIMES, formatTimeRange, todayISO } from "../lib/dates";
 import { useI18n } from "../lib/useI18n";
 import Icon from "./Icon";
 
@@ -60,9 +60,16 @@ export default function AvailabilityBar({
               onChange={(event) => onChange("toTime", event.target.value)}
               aria-invalid={Boolean(errors.toTime)}
             >
-              {RETURN_TIMES.map((time) => (
-                <option key={time} value={time}>{time}</option>
-              ))}
+              <optgroup label={t("Horario regular")}>
+                {RETURN_TIMES.map((time) => (
+                  <option key={time} value={time}>{time}</option>
+                ))}
+              </optgroup>
+              <optgroup label={t("Horario extendido (solo equipos fijos)")}>
+                {EXTENDED_RETURN_TIMES.map((time) => (
+                  <option key={time} value={time}>{time}</option>
+                ))}
+              </optgroup>
             </select>
           </label>
         </div>
@@ -78,7 +85,7 @@ export default function AvailabilityBar({
           />
         </label>
       </div>
-      <p className="f-avail-note">
+      <p className={`f-avail-note${error ? " is-error" : ""}`} role={error ? "alert" : undefined}>
         {error || note || t("Horario bodega: lun–vie 08:30 a 17:20. Incluye 30 min de revisión.")}
       </p>
       <p className="f-avail-range">

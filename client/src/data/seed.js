@@ -317,6 +317,7 @@ export function createSeedState() {
       userId: null,
       view: "student",
       returnUserId: "u-ricardo",
+      adminId: null,
     },
     users,
     resources: RESOURCES,

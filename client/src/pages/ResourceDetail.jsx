@@ -53,9 +53,20 @@ export default function ResourceDetail() {
   const availableNow = Boolean(availability?.availableCount) && !facultyBlocked && !blocked;
   const components = resource.components?.[lang] || resource.components?.es || [];
 
+  // Explica por qué no se puede reservar en lugar de un "No disponible" sin contexto.
+  const blockedReason = blocked
+    ? t("Tu cuenta está bloqueada hasta el {date}. No puedes crear reservas. Contacta a Bodega COCOA.", {
+        date: formatDate(currentUser.blockedUntil, lang),
+      })
+    : facultyBlocked
+      ? t("Disponible solo para profesores.")
+      : !range
+        ? t("Revisa el horario en el catálogo: el rango elegido no es válido.")
+        : null;
+
   function handleAdd() {
     if (!availableNow) {
-      toast(facultyBlocked ? t("Disponible solo para profesores.") : t("No hay unidades libres para este rango."), "error");
+      toast(blockedReason || t("No hay unidades libres para este rango."), "error");
       return;
     }
     if (!chosenUnit) {
@@ -104,7 +115,7 @@ export default function ResourceDetail() {
 
         <div className="f-detail-info">
           <span className={`f-status ${availableNow ? "is-available" : "is-pending"}`}>
-            {availableNow ? t("Disponible") : t("No disponible")}
+            {availableNow ? t("Disponible") : blocked ? t("Cuenta bloqueada") : t("No disponible")}
           </span>
           <h1>{pick(resource.name, lang)}</h1>
           <p className="f-detail-description">{pick(resource.description, lang)}</p>
@@ -145,7 +156,15 @@ export default function ResourceDetail() {
                     >
                       {selected ? <Icon name="check" size={15} /> : null}
                       <span className="f-mono">{unit.label}</span>
-                      {!unitAvailable ? <small>{unit.availability.reason === "maintenance" ? t("Mantenimiento") : t("Ocupada")}</small> : null}
+                      {!unitAvailable ? (
+                        <small>
+                          {unit.availability.reason === "maintenance"
+                            ? t("Mantenimiento")
+                            : unit.availability.reason === "hours"
+                              ? t("Hasta 17:20")
+                              : t("Ocupada")}
+                        </small>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -158,11 +177,17 @@ export default function ResourceDetail() {
             </div>
           )}
 
-          {chosen && !chosen.availability.available && resource.kind === "equipment" ? (
+          {blockedReason ? (
+            <p className="f-inline-error" role="alert">{blockedReason}</p>
+          ) : chosen && !chosen.availability.available ? (
             <p className="f-inline-error">
               {chosen.availability.reason === "maintenance"
                 ? t("Esta unidad está en mantenimiento y no se puede reservar.")
-                : t("Esta unidad ya está reservada en ese horario. Elige otra.")}
+                : chosen.availability.reason === "hours"
+                  ? t("Este recurso solo se devuelve hasta las 17:20. Cambia la hora de devolución en el catálogo.")
+                  : resource.kind === "space"
+                    ? t("Este espacio ya está reservado en ese horario.")
+                    : t("Esta unidad ya está reservada en ese horario. Elige otra.")}
             </p>
           ) : null}
 
