@@ -3,15 +3,14 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../lib/store";
 import { useI18n } from "../lib/useI18n";
 import { pick } from "../data/catalog";
-import { formatDate, todayISO, validateRange } from "../lib/dates";
-import { getResourceAvailability } from "../lib/availability";
-import AvailabilityBar from "../components/AvailabilityBar";
+import { formatDate, formatTimeRange, todayISO, validateRange } from "../lib/dates";
+import { getResourceAvailability, getUnitAvailability } from "../lib/availability";
 import Icon from "../components/Icon";
 import { EmptyState, ResourceImage, useToast } from "../components/ui";
 
 export default function ResourceDetail() {
   const { resourceId } = useParams();
-  const { state, currentUser, addToCart, setDraftRange } = useStore();
+  const { state, currentUser, addToCart } = useStore();
   const { t, lang } = useI18n();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -49,11 +48,7 @@ export default function ResourceDetail() {
   const facultyBlocked = resource.soloProfesores && currentUser?.role === "student";
   const blocked = currentUser?.blockedUntil && currentUser.blockedUntil >= todayISO();
   const firstAvailable = availability?.available[0];
-  // Si al cambiar el horario la unidad elegida queda ocupada, se pasa a la primera libre.
-  const selectedStillFree = availability?.units.some(
-    (unit) => unit.id === selectedUnit && unit.availability.available
-  );
-  const chosenUnit = (selectedStillFree ? selectedUnit : firstAvailable?.id) || selectedUnit || "";
+  const chosenUnit = selectedUnit || firstAvailable?.id || "";
   const chosen = availability?.units.find((unit) => unit.id === chosenUnit);
   const availableNow = Boolean(availability?.availableCount) && !facultyBlocked && !blocked;
   const components = resource.components?.[lang] || resource.components?.es || [];
@@ -65,16 +60,9 @@ export default function ResourceDetail() {
       })
     : facultyBlocked
       ? t("Disponible solo para profesores.")
-      : null;
-
-  // Mismo comportamiento que el selector del carrito: el horario es uno solo para toda la solicitud.
-  function handleRange(field, value) {
-    const current = state.draftRange;
-    const next = { ...current, [field]: value };
-    if (field === "fromDate" && (!current.toDate || current.toDate < value)) next.toDate = value;
-    if (field === "fromDate" && current.toDate === current.fromDate) next.toDate = value;
-    setDraftRange(next);
-  }
+      : !range
+        ? t("Revisa el horario en el catálogo: el rango elegido no es válido.")
+        : null;
 
   function handleAdd() {
     if (!availableNow) {
@@ -151,21 +139,6 @@ export default function ResourceDetail() {
             </>
           ) : null}
 
-          <div className="f-detail-dates">
-            <AvailabilityBar
-              compact
-              title={t("Fechas de retiro y devolución")}
-              range={state.draftRange}
-              errors={validation.errors}
-              onChange={handleRange}
-              note={
-                state.cart.items.length
-                  ? t("Este horario aplica a todos los ítems de tu carrito.")
-                  : undefined
-              }
-            />
-          </div>
-
           {resource.kind === "equipment" ? (
             <>
               <h2 className="f-detail-subtitle">{t("Selecciona una unidad")}</h2>
@@ -207,23 +180,23 @@ export default function ResourceDetail() {
 
           {blockedReason ? (
             <p className="f-inline-error" role="alert">{blockedReason}</p>
-          ) : availability && !availability.availableCount ? (
-            <p className="f-inline-error" role="alert">
-              {availability.units.some((unit) => unit.availability.reason === "hours")
-                ? t("Este recurso solo se devuelve hasta las 17:20. Cambia la hora de devolución.")
-                : t("No hay unidades libres para este horario. Prueba con otras fechas.")}
-            </p>
           ) : chosen && !chosen.availability.available ? (
             <p className="f-inline-error">
               {chosen.availability.reason === "maintenance"
                 ? t("Esta unidad está en mantenimiento y no se puede reservar.")
                 : chosen.availability.reason === "hours"
-                  ? t("Este recurso solo se devuelve hasta las 17:20. Cambia la hora de devolución.")
+                  ? t("Este recurso solo se devuelve hasta las 17:20. Cambia la hora de devolución en el catálogo.")
                   : resource.kind === "space"
                     ? t("Este espacio ya está reservado en ese horario.")
                     : t("Esta unidad ya está reservada en ese horario. Elige otra.")}
             </p>
           ) : null}
+
+          <div className="f-detail-schedule">
+            <span>{t("Retiro")}: {formatDate(state.draftRange.fromDate, lang)} · {state.draftRange.fromTime}</span>
+            <span>{t("Devolución")}: {formatDate(state.draftRange.toDate, lang)} · {state.draftRange.toTime}</span>
+            <small>{formatTimeRange(state.draftRange.fromDate, state.draftRange.fromTime, state.draftRange.toDate, state.draftRange.toTime, lang)}</small>
+          </div>
 
           <button
             type="button"

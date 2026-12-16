@@ -1457,13 +1457,21 @@ h1, h2, h3, h4 {
   font-size: 14px;
 }
 
-/* Selector de fechas dentro del detalle del producto. */
-.f-detail-dates {
+.f-detail-schedule {
+  display: grid;
+  gap: 3px;
   margin: 22px 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--f-line);
+  background: var(--f-soft);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.f-detail-dates .f-avail {
-  background: var(--f-soft);
+.f-detail-schedule small {
+  color: var(--f-muted);
+  font-weight: 500;
 }
 
 .f-detail-add {
