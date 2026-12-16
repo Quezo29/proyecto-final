@@ -136,6 +136,7 @@ export default function AdminUsers() {
         else if (result.error === "name") setFormErrors({ name: t("El nombre es obligatorio.") });
         else if (result.error === "password") setFormErrors({ password: t("La contraseña temporal debe tener al menos 8 caracteres.") });
         else if (result.error === "email") setFormErrors({ email: t("Usa un correo @estud.usfq.edu.ec o @usfq.edu.ec.") });
+        else if (result.error === "auth") toast(t("Tu sesión ya no es válida. Vuelve a iniciar sesión e inténtalo de nuevo."), "error");
         else if (result.error === "function-missing") toast(t("Falta desplegar la función admin-create-user en Supabase. Crea la cuenta desde el panel de Supabase."), "error");
         else toast(t("No se pudo crear la cuenta. Inténtalo de nuevo."), "error");
         return;

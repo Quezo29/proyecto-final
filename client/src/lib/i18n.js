@@ -950,6 +950,7 @@ Object.assign(EN, {
   "La contraseña temporal debe tener al menos 8 caracteres.": "The temporary password must be at least 8 characters.",
   "Falta desplegar la función admin-create-user en Supabase. Crea la cuenta desde el panel de Supabase.": "The admin-create-user function is not deployed in Supabase. Create the account from the Supabase dashboard.",
   "No se pudo crear la cuenta. Inténtalo de nuevo.": "Could not create the account. Try again.",
+  "Tu sesión ya no es válida. Vuelve a iniciar sesión e inténtalo de nuevo.": "Your session is no longer valid. Sign in again and try again.",
   "Contraseña temporal": "Temporary password",
   "Compártela con la persona; podrá usarla para ingresar.": "Share it with the person; they can use it to sign in.",
   "Creando cuenta…": "Creating account…",

@@ -308,7 +308,7 @@ export function StoreProvider({ children }) {
           if (loadedForRef.current !== userId) return;
           loadedForRef.current = null;
           setSyncError(error.message || "No se pudo cargar la información.");
-          if (error.code === "no-profile") await supabase.auth.signOut();
+          if (error.code === "no-profile") await supabase.auth.signOut({ scope: "local" });
         } finally {
           setReady(true);
         }
@@ -412,7 +412,7 @@ export function StoreProvider({ children }) {
         return { ok: true, user: remoteData.users.find((user) => user.id === userId) };
       } catch (loadError) {
         loadedForRef.current = null;
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
         return { ok: false, error: loadError.code === "no-profile" ? "no-profile" : "network" };
       }
     },
@@ -462,11 +462,13 @@ export function StoreProvider({ children }) {
   const logout = useCallback(() => {
     if (REMOTE) {
       // Se limpia de inmediato para que la pantalla de acceso no vea una
-      // sesión vieja mientras Supabase cierra la sesión.
+      // sesión vieja mientras Supabase cierra la sesión. "local" cierra solo
+      // este navegador: el valor por defecto ("global") cerraría la misma
+      // cuenta en todos los dispositivos donde esté abierta.
       loadedForRef.current = null;
       syncedRef.current = null;
       setState(clearRemoteData);
-      supabase.auth.signOut();
+      supabase.auth.signOut({ scope: "local" });
       return;
     }
     setState((prev) => ({
@@ -1078,7 +1080,12 @@ export function StoreProvider({ children }) {
         // La cuenta de Supabase Auth la crea una Edge Function con la clave
         // de servicio; el navegador nunca la tiene.
         const result = await createAccount({ ...payload, email, name: payload.name.trim(), role });
-        if (!result.ok) return result;
+        if (!result.ok) {
+          // La función revisa la sesión en Supabase Auth. Si ya no existe
+          // (se cerró en otro lado), se vuelve al inicio de sesión.
+          if (result.error === "auth") logout();
+          return result;
+        }
         if (syncedRef.current) {
           syncedRef.current = { ...syncedRef.current, users: [...syncedRef.current.users, result.user] };
         }
@@ -1101,7 +1108,7 @@ export function StoreProvider({ children }) {
       setState((prev) => ({ ...prev, users: [...prev.users, user] }));
       return { ok: true, user };
     },
-    [state.users]
+    [state.users, logout]
   );
 
   const updateUser = useCallback(
