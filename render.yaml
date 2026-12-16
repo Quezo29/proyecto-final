@@ -1,0 +1,23 @@
+# Blueprint de Render para el prototipo de COCOA Reserva.
+# El app es un sitio estático (Vite + React) con HashRouter y localStorage como
+# backend simulado, así que no necesita servidor ni reglas de reescritura.
+services:
+  - type: web
+    runtime: static
+    name: cocoa-reserva
+    branch: main
+    buildCommand: cd client && npm ci && npm run build
+    staticPublishPath: client/dist
+    envVars:
+      # Vite 8 requiere Node 20.19+ o 22.12+.
+      - key: NODE_VERSION
+        value: "22"
+    headers:
+      # Los archivos de /assets llevan hash en el nombre: se pueden cachear para siempre.
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      # index.html siempre se revalida para que cada despliegue se vea de inmediato.
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
