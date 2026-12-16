@@ -6,12 +6,13 @@ import Icon from "../components/Icon";
 import { useToast } from "../components/ui";
 
 export default function Login() {
-  const { currentUser, login, demoLogin, state, setLang } = useStore();
+  const { currentUser, login, demoLogin, state, setLang, remote } = useStore();
   const { t, lang } = useI18n();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const [email, setEmail] = useState("rquezada@estud.usfq.edu.ec");
-  const [password, setPassword] = useState(DEMO_PASSWORD);
+  // Con Supabase cada persona usa su propia cuenta: los campos empiezan vacíos.
+  const [email, setEmail] = useState(remote ? "" : "rquezada@estud.usfq.edu.ec");
+  const [password, setPassword] = useState(remote ? "" : DEMO_PASSWORD);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
@@ -39,14 +40,22 @@ export default function Login() {
       return;
     }
     setLoading(true);
-    window.setTimeout(() => {
-      const result = login({ email, password });
+    window.setTimeout(async () => {
+      const result = await login({ email, password });
       setLoading(false);
       if (!result.ok) {
         if (result.error === "email") {
           setError(t("Usa tu correo institucional @estud.usfq.edu.ec o @usfq.edu.ec."));
         } else if (result.error === "password") {
           setFieldErrors({ password: t("Contraseña incorrecta.") });
+        } else if (result.error === "credentials") {
+          setError(t("Correo o contraseña incorrectos."));
+        } else if (result.error === "unconfirmed") {
+          setError(t("Tu cuenta aún no está confirmada. Contacta a Bodega COCOA."));
+        } else if (result.error === "no-profile") {
+          setError(t("Tu cuenta no tiene perfil en COCOA Reserva. Contacta a Bodega COCOA."));
+        } else if (result.error === "network") {
+          setError(t("No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."));
         } else if (result.error === "not-found") {
           setError(t("No encontramos una cuenta activa con ese correo. Usa el acceso de demostración."));
         } else {
@@ -127,14 +136,21 @@ export default function Login() {
               </button>
             </div>
             {fieldErrors.password ? <p className="f-field-error">{fieldErrors.password}</p> : null}
-            <small>{t("Contraseña de demostración: {password}", { password: DEMO_PASSWORD })}</small>
+            {remote ? null : <small>{t("Contraseña de demostración: {password}", { password: DEMO_PASSWORD })}</small>}
           </label>
 
           <div className="f-login-row">
-            <span>{t("Prototipo con datos de demostración")}</span>
+            <span>{remote ? t("Las cuentas las crea Bodega COCOA") : t("Prototipo con datos de demostración")}</span>
             <button
               type="button"
-              onClick={() => toast(t("Recuperación de acceso simulada. Usa el acceso de demostración."), "info")}
+              onClick={() =>
+                toast(
+                  remote
+                    ? t("Pide a Bodega COCOA que restablezca tu contraseña.")
+                    : t("Recuperación de acceso simulada. Usa el acceso de demostración."),
+                  "info"
+                )
+              }
             >
               {t("Recuperar acceso")}
             </button>
@@ -152,6 +168,8 @@ export default function Login() {
           </button>
         </form>
 
+        {remote ? null : (
+          <>
         <div className="f-login-divider">{t("Acceso de demostración")}</div>
         <div className="f-login-demo">
           <button type="button" className="f-btn f-btn-outline" onClick={() => handleDemo("student")}>
@@ -163,9 +181,13 @@ export default function Login() {
             {t("Entrar como administrador")}
           </button>
         </div>
+          </>
+        )}
 
         <p className="f-login-legal">
-          {t("Prototipo interactivo · Sin autenticación, correos ni reservas reales")}
+          {remote
+            ? t("Bodega COCOA · Universidad San Francisco de Quito")
+            : t("Prototipo interactivo · Sin autenticación, correos ni reservas reales")}
         </p>
       </div>
     </div>

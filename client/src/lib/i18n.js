@@ -936,6 +936,23 @@ Object.assign(EN, {
   "Solo se devuelve hasta las 17:20.": "Must be returned by 17:20.",
   "Contraseña incorrecta.": "Incorrect password.",
   "Agregado al carrito. Puedes seguir agregando ítems.": "Added to cart. You can keep adding items.",
+  "Correo o contraseña incorrectos.": "Incorrect email or password.",
+  "Tu cuenta aún no está confirmada. Contacta a Bodega COCOA.": "Your account is not confirmed yet. Contact Bodega COCOA.",
+  "Tu cuenta no tiene perfil en COCOA Reserva. Contacta a Bodega COCOA.": "Your account has no COCOA Reserva profile. Contact Bodega COCOA.",
+  "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.": "Could not reach the server. Check your connection and try again.",
+  "Las cuentas las crea Bodega COCOA": "Accounts are created by Bodega COCOA",
+  "Pide a Bodega COCOA que restablezca tu contraseña.": "Ask Bodega COCOA to reset your password.",
+  "Bodega COCOA · Universidad San Francisco de Quito": "Bodega COCOA · Universidad San Francisco de Quito",
+  "No se guardó el último cambio.": "The last change was not saved.",
+  "Ver como estudiante": "View as student",
+  "Reservas de equipos y espacios": "Equipment and space bookings",
+  "Cargando COCOA Reserva…": "Loading COCOA Reserva…",
+  "La contraseña temporal debe tener al menos 8 caracteres.": "The temporary password must be at least 8 characters.",
+  "Falta desplegar la función admin-create-user en Supabase. Crea la cuenta desde el panel de Supabase.": "The admin-create-user function is not deployed in Supabase. Create the account from the Supabase dashboard.",
+  "No se pudo crear la cuenta. Inténtalo de nuevo.": "Could not create the account. Try again.",
+  "Contraseña temporal": "Temporary password",
+  "Compártela con la persona; podrá usarla para ingresar.": "Share it with the person; they can use it to sign in.",
+  "Creando cuenta…": "Creating account…",
 });
 
 function interpolate(text, vars) {

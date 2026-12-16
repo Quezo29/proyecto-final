@@ -18,11 +18,12 @@ const ROLE_LABELS = { student: "Estudiante", professor: "Profesor", admin: "Admi
 const INCIDENT_LABELS = { retraso: "Retraso", danio: "Daño", extraviado: "Extravío" };
 
 function emptyUserForm(role = "student") {
-  return { name: "", email: "", role, semester: 1, subjects: "", usageLevel: "Medio" };
+  return { name: "", email: "", password: "", role, semester: 1, subjects: "", usageLevel: "Medio" };
 }
 
 export default function AdminUsers() {
-  const { state, currentUser, addUser, updateUser, addIncident, blockUser, unblockUser } = useStore();
+  const { state, currentUser, addUser, updateUser, addIncident, blockUser, unblockUser, remote } = useStore();
+  const [savingUser, setSavingUser] = useState(false);
   const { t, lang } = useI18n();
   const { toast } = useToast();
   const [filter, setFilter] = useState("all");
@@ -94,6 +95,10 @@ export default function AdminUsers() {
     else if (!/^[^@\s]+@(estud\.usfq\.edu\.ec|usfq\.edu\.ec)$/i.test(form.email.trim())) {
       errors.email = t("Usa un correo @estud.usfq.edu.ec o @usfq.edu.ec.");
     }
+    // Con Supabase bodega fija una contraseña temporal para la cuenta nueva.
+    if (remote && !editingUser && form.password.length < 8) {
+      errors.password = t("La contraseña temporal debe tener al menos 8 caracteres.");
+    }
     if (form.role === "student") {
       const semester = Number(form.semester);
       if (!Number.isFinite(semester) || semester < 1 || semester > 12) {
@@ -104,8 +109,8 @@ export default function AdminUsers() {
     return !Object.keys(errors).length;
   }
 
-  function submitForm() {
-    if (!validateForm()) return;
+  async function submitForm() {
+    if (savingUser || !validateForm()) return;
     const payload = {
       name: form.name.trim(),
       email: form.email.trim().toLowerCase(),
@@ -123,11 +128,16 @@ export default function AdminUsers() {
       }
       toast(t("Usuario actualizado."));
     } else {
-      const result = addUser(payload);
+      setSavingUser(true);
+      const result = await addUser(remote ? { ...payload, password: form.password } : payload);
+      setSavingUser(false);
       if (!result.ok) {
         if (result.error === "duplicate") setFormErrors({ email: t("Correo ya registrado.") });
         else if (result.error === "name") setFormErrors({ name: t("El nombre es obligatorio.") });
-        else setFormErrors({ email: t("Usa un correo @estud.usfq.edu.ec o @usfq.edu.ec.") });
+        else if (result.error === "password") setFormErrors({ password: t("La contraseña temporal debe tener al menos 8 caracteres.") });
+        else if (result.error === "email") setFormErrors({ email: t("Usa un correo @estud.usfq.edu.ec o @usfq.edu.ec.") });
+        else if (result.error === "function-missing") toast(t("Falta desplegar la función admin-create-user en Supabase. Crea la cuenta desde el panel de Supabase."), "error");
+        else toast(t("No se pudo crear la cuenta. Inténtalo de nuevo."), "error");
         return;
       }
       toast(t("Usuario creado."));
@@ -404,7 +414,9 @@ export default function AdminUsers() {
         footer={
           <>
             <button type="button" className="f-btn f-btn-outline" onClick={() => setFormOpen(false)}>{t("Cancelar")}</button>
-            <button type="button" className="f-btn f-btn-red" onClick={submitForm}>{t(editingUser ? "Guardar usuario" : "Crear usuario")}</button>
+            <button type="button" className="f-btn f-btn-red" onClick={submitForm} disabled={savingUser}>
+              {savingUser ? t("Creando cuenta…") : t(editingUser ? "Guardar usuario" : "Crear usuario")}
+            </button>
           </>
         }
       >
@@ -414,9 +426,33 @@ export default function AdminUsers() {
               <Input id="user-name" value={form.name} onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))} />
             </Field>
             <Field label={t("Correo institucional")} htmlFor="user-email" error={formErrors.email} required={t("Obligatorio")}>
-              <Input id="user-email" type="email" value={form.email} onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))} />
+              {/* Con Supabase el correo es el usuario de acceso: no se cambia desde aquí. */}
+              <Input
+                id="user-email"
+                type="email"
+                value={form.email}
+                disabled={Boolean(remote && editingUser)}
+                onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
+              />
             </Field>
           </div>
+          {remote && !editingUser ? (
+            <Field
+              label={t("Contraseña temporal")}
+              htmlFor="user-password"
+              error={formErrors.password}
+              hint={t("Compártela con la persona; podrá usarla para ingresar.")}
+              required={t("Obligatorio")}
+            >
+              <Input
+                id="user-password"
+                type="text"
+                autoComplete="new-password"
+                value={form.password}
+                onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
+              />
+            </Field>
+          ) : null}
           <div className="resource-form-row">
             <Field label={t("Rol")} htmlFor="user-role">
               <Select id="user-role" value={form.role} onChange={(event) => setForm((prev) => ({ ...prev, role: event.target.value }))} disabled={Boolean(editingUser && editingUser.id === currentUser?.id)}>

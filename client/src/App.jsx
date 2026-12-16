@@ -65,6 +65,17 @@ function NotFound() {
 }
 
 export default function App() {
+  const { ready } = useStore();
+  const { t } = useI18n();
+  // Con Supabase se espera a recuperar la sesión antes de decidir la ruta.
+  if (!ready) {
+    return (
+      <div className="f-boot" role="status">
+        <LogoMark size={34} />
+        <span>{t("Cargando COCOA Reserva…")}</span>
+      </div>
+    );
+  }
   return (
     <Routes>
       <Route path="/login" element={<Login />} />

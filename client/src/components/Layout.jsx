@@ -5,6 +5,25 @@ import { useI18n } from "../lib/useI18n";
 import Icon from "./Icon";
 import { Avatar, ConfirmDialog, useToast } from "./ui";
 
+// Aviso cuando Supabase rechaza un cambio (permisos, conexión). Los datos ya
+// se recargaron desde la base de datos al mostrarse.
+function SyncNotice() {
+  const { syncError, clearSyncError } = useStore();
+  const { t } = useI18n();
+  if (!syncError) return null;
+  return (
+    <div className="f-sync-notice" role="alert">
+      <Icon name="alert" size={17} />
+      <span>
+        <strong>{t("No se guardó el último cambio.")}</strong> {syncError}
+      </span>
+      <button type="button" onClick={clearSyncError} aria-label={t("Cerrar")}>
+        <Icon name="x" size={16} />
+      </button>
+    </div>
+  );
+}
+
 function LanguageSwitch({ dark = false }) {
   const { state, setLang } = useStore();
   return (
@@ -30,7 +49,7 @@ function LanguageSwitch({ dark = false }) {
 }
 
 function AccountMenu({ dark = false, showRole = false }) {
-  const { currentUser, logout, switchView, resetDemo, state } = useStore();
+  const { currentUser, logout, switchView, resetDemo, state, remote } = useStore();
   const { t } = useI18n();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -87,20 +106,27 @@ function AccountMenu({ dark = false, showRole = false }) {
               }}
             >
               <Icon name={state.session.view === "student" ? "shield" : "user"} size={17} />
-              {state.session.view === "student" ? t("Volver a administración") : t("Ver como estudiante (demo)")}
+              {state.session.view === "student"
+                ? t("Volver a administración")
+                : remote
+                  ? t("Ver como estudiante")
+                  : t("Ver como estudiante (demo)")}
             </button>
           ) : null}
-          <button
-            type="button"
-            className="f-account-item"
-            onClick={() => {
-              setOpen(false);
-              setConfirmReset(true);
-            }}
-          >
-            <Icon name="refresh" size={17} />
-            {t("Restablecer datos de demostración")}
-          </button>
+          {/* Con Supabase los datos son reales: no se pueden restablecer desde aquí. */}
+          {remote ? null : (
+            <button
+              type="button"
+              className="f-account-item"
+              onClick={() => {
+                setOpen(false);
+                setConfirmReset(true);
+              }}
+            >
+              <Icon name="refresh" size={17} />
+              {t("Restablecer datos de demostración")}
+            </button>
+          )}
           <div className="f-account-divider" />
           <button
             type="button"
@@ -180,6 +206,7 @@ function StudentHeader() {
 
 export function StudentLayout() {
   const { t } = useI18n();
+  const { remote } = useStore();
   const location = useLocation();
 
   useEffect(() => {
@@ -190,13 +217,17 @@ export function StudentLayout() {
     <div className="f-app">
       <a className="skip-link" href="#main-content">{t("Saltar al contenido")}</a>
       <StudentHeader />
+      <SyncNotice />
       <main id="main-content" className="f-main">
         <Outlet />
       </main>
       <footer className="f-footer">
         <div className="f-container f-footer-inner">
           <span>
-            <strong>COCOA Reserva</strong> · {t("Prototipo interactivo")} · {t("Sin autenticación, correos ni reservas reales")}
+            <strong>COCOA Reserva</strong> ·{" "}
+            {remote
+              ? t("Reservas de equipos y espacios")
+              : `${t("Prototipo interactivo")} · ${t("Sin autenticación, correos ni reservas reales")}`}
           </span>
           <span>Bodega COCOA · USFQ</span>
         </div>
@@ -258,6 +289,7 @@ export function AdminLayout() {
     <div className="f-app f-app-admin">
       <a className="skip-link" href="#admin-main">{t("Saltar al contenido")}</a>
       <AdminHeader />
+      <SyncNotice />
       <main id="admin-main" className="f-main f-admin-main">
         <Outlet />
       </main>

@@ -1,6 +1,7 @@
 # Blueprint de Render para el prototipo de COCOA Reserva.
-# El app es un sitio estático (Vite + React) con HashRouter y localStorage como
-# backend simulado, así que no necesita servidor ni reglas de reescritura.
+# El app es un sitio estático (Vite + React) con HashRouter, así que no necesita
+# servidor ni reglas de reescritura. Con las variables de Supabase usa la base
+# de datos real; sin ellas funciona como prototipo con localStorage.
 services:
   - type: web
     runtime: static
@@ -12,6 +13,13 @@ services:
       # Vite 8 requiere Node 20.19+ o 22.12+.
       - key: NODE_VERSION
         value: "22"
+      # Supabase → Project Settings → API. Solo la URL y la clave pública
+      # (anon / publishable), nunca la service_role. Render las pide al crear
+      # el servicio; se leen al compilar, así que cambiarlas requiere redeploy.
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
     headers:
       # Los archivos de /assets llevan hash en el nombre: se pueden cachear para siempre.
       - path: /assets/*

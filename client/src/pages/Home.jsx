@@ -50,7 +50,7 @@ function TileIcon({ type }) {
 }
 
 export default function Home() {
-  const { state, currentUser, setDraftRange } = useStore();
+  const { state, availabilityOrders, currentUser, setDraftRange } = useStore();
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
@@ -84,11 +84,11 @@ export default function Home() {
       state.resources
         .map((resource) => ({
           resource,
-          availability: range ? getResourceAvailability(resource, range, state.orders) : null,
-          current: getResourceCurrentState(resource, state.orders),
+          availability: range ? getResourceAvailability(resource, range, availabilityOrders) : null,
+          current: getResourceCurrentState(resource, availabilityOrders),
         }))
         .filter(({ resource }) => !resource.units.every((unit) => ["damaged", "lost"].includes(unit.status))),
-    [state.resources, state.orders, range]
+    [state.resources, availabilityOrders, range]
   );
 
   const availableCount = resources.filter(({ availability }) => availability?.availableCount).length;

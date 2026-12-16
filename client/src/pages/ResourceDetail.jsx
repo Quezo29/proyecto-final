@@ -10,7 +10,7 @@ import { EmptyState, ResourceImage, useToast } from "../components/ui";
 
 export default function ResourceDetail() {
   const { resourceId } = useParams();
-  const { state, currentUser, addToCart } = useStore();
+  const { state, availabilityOrders, currentUser, addToCart } = useStore();
   const { t, lang } = useI18n();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -23,8 +23,8 @@ export default function ResourceDetail() {
   const range = validation.valid ? validation : null;
 
   const availability = useMemo(
-    () => (resource && range ? getResourceAvailability(resource, range, state.orders) : null),
-    [resource, range, state.orders]
+    () => (resource && range ? getResourceAvailability(resource, range, availabilityOrders) : null),
+    [resource, range, availabilityOrders]
   );
 
   const gallery = useMemo(() => {

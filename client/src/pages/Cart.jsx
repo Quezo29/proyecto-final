@@ -10,7 +10,7 @@ import Icon from "../components/Icon";
 import { ConfirmDialog, EmptyState, useToast } from "../components/ui";
 
 export default function Cart() {
-  const { state, removeCartItem, setCartNote, setDraftRange, submitRequest, clearCartExpiredFlag } = useStore();
+  const { state, availabilityOrders, removeCartItem, setCartNote, setDraftRange, submitRequest, clearCartExpiredFlag } = useStore();
   const { t, lang } = useI18n();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -39,10 +39,10 @@ export default function Cart() {
       state.cart.items.map((item) => {
         const resource = getResource(item.resourceId);
         const unit = resource?.units.find((candidate) => candidate.id === item.unitId);
-        const availability = resource && unit && range ? getUnitAvailability(resource, unit, range, state.orders) : null;
+        const availability = resource && unit && range ? getUnitAvailability(resource, unit, range, availabilityOrders) : null;
         return { item, resource, unit, availability };
       }),
-    [state.cart.items, state.orders, range]
+    [state.cart.items, availabilityOrders, range]
   );
 
   const invalid = range ? items.filter(({ availability }) => !availability?.available) : [];
@@ -50,14 +50,16 @@ export default function Cart() {
   function handleSubmit() {
     setSubmitError("");
     setSubmitting(true);
-    window.setTimeout(() => {
-      const result = submitRequest();
+    window.setTimeout(async () => {
+      const result = await submitRequest();
       setSubmitting(false);
       setConfirmSubmit(false);
       if (!result.ok) {
         if (result.error === "unavailable") setSubmitError(t("Uno o más ítems ya no están disponibles. Quítalos o cambia el horario."));
         else if (result.error === "blocked") setSubmitError(t("Tu cuenta está bloqueada. Contacta a Bodega COCOA."));
         else if (result.error === "range") setSubmitError(t("Revisa las fechas y horas."));
+        else if (result.error === "server" && result.message) setSubmitError(result.message);
+        else if (result.error === "network") setSubmitError(t("No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."));
         else setSubmitError(t("Ocurrió un error. Inténtalo de nuevo."));
         return;
       }

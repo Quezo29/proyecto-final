@@ -106,7 +106,7 @@ function ResourceCard({ item, currentUser, accountBlocked, navigate, t, lang }) 
 }
 
 export default function Catalog() {
-  const { state, currentUser, setDraftRange } = useStore();
+  const { state, availabilityOrders, currentUser, setDraftRange } = useStore();
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
@@ -142,8 +142,8 @@ export default function Catalog() {
     return state.resources
       .map((resource) => ({
         resource,
-        availability: range ? getResourceAvailability(resource, range, state.orders) : null,
-        current: getResourceCurrentState(resource, state.orders),
+        availability: range ? getResourceAvailability(resource, range, availabilityOrders) : null,
+        current: getResourceCurrentState(resource, availabilityOrders),
       }))
       .filter(({ resource }) => !resource.units.every((unit) => ["damaged", "lost"].includes(unit.status)))
       .filter(({ resource }) => matchesScope(resource, scope))
@@ -159,7 +159,7 @@ export default function Catalog() {
           resource.category.en,
         ].join(" ").toLowerCase().includes(term);
       });
-  }, [state.resources, state.orders, range, scope, filter, search]);
+  }, [state.resources, availabilityOrders, range, scope, filter, search]);
 
   const kits = useMemo(() => resources.filter((item) => isKit(item.resource)), [resources]);
   const catalogItems = useMemo(() => resources.filter((item) => !isKit(item.resource)), [resources]);

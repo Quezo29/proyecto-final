@@ -400,7 +400,8 @@ const CATEGORY_ICONS = {
 
 export function ResourceImage({ resource, className = "", children }) {
   const { t } = useI18n();
-  const icon = CATEGORY_ICONS[resource?.categoryKey] || (resource?.kind === "space" ? "space" : "box");
+  const icon =
+    CATEGORY_ICONS[resource?.categoryKey] || resource?.category?.icon || (resource?.kind === "space" ? "space" : "box");
   if (resource?.image) {
     return (
       <div className={`resource-image ${className}`}>

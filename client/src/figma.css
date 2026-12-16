@@ -2940,3 +2940,43 @@ h1, h2, h3, h4 {
 .modal-body:empty {
   display: none;
 }
+
+/* ------------------------------------------------------------ Supabase */
+.f-boot {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--f-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.f-sync-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 1200px;
+  margin: 14px auto 0;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #fdeeee;
+  color: #a1161e;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.f-sync-notice span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.f-sync-notice button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}

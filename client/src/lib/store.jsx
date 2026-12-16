@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createSeedState } from "../data/seed";
 import { CATEGORIES, RESOURCES, getResource, getUnit, setRuntimeResources } from "../data/catalog";
 import {
@@ -20,8 +20,14 @@ import {
   isBlockingOrder,
   orderHasUnit,
 } from "./availability";
+import { supabase, supabaseEnabled } from "./supabase";
+import { createAccount, diffState, emailToRow, loadRemoteData, nextOrderId, orderToRow, pushChanges } from "./remote";
 
 const STORAGE_KEY = "cocoa-reserva-state-v1";
+// Con Supabase solo se guardan en el navegador las preferencias y el carrito.
+const PREFS_KEY = "cocoa-reserva-prefs-v1";
+const REMOTE = supabaseEnabled;
+const EMAIL_PATTERN = /^[^@\s]+@(estud\.usfq\.edu\.ec|usfq\.edu\.ec)$/i;
 export const DEMO_PASSWORD = "cocoa-reserva";
 const BODEGA_EMAIL = "bodega@usfq.edu.ec";
 const StoreContext = createContext(null);
@@ -84,6 +90,48 @@ function hydrateState() {
   } catch {
     return createSeedState();
   }
+}
+
+function freshDraftRange(saved, fallback) {
+  const start = saved && parseDateTime(saved.fromDate, saved.fromTime);
+  return start && start.getTime() > Date.now() ? saved : fallback;
+}
+
+// Estado inicial con Supabase: sin datos hasta iniciar sesión.
+function createRemoteState() {
+  const seed = createSeedState();
+  let prefs = {};
+  try {
+    prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {};
+  } catch {
+    prefs = {};
+  }
+  return {
+    ...seed,
+    lang: prefs.lang || seed.lang,
+    session: { userId: null, view: "student", returnUserId: null, adminId: null },
+    users: [],
+    resources: [],
+    orders: [],
+    emails: [],
+    busy: [],
+    cart: prefs.cart || seed.cart,
+    draftRange: freshDraftRange(prefs.draftRange, seed.draftRange),
+    nextOrderNumber: null,
+  };
+}
+
+function clearRemoteData(prev) {
+  return {
+    ...prev,
+    session: { userId: null, view: "student", returnUserId: null, adminId: null },
+    users: [],
+    resources: [],
+    orders: [],
+    emails: [],
+    busy: [],
+    cart: { items: [], note: "", updatedAt: null },
+  };
 }
 
 function uniqueId(prefix) {
@@ -175,15 +223,136 @@ function pushHistory(order, event, by, detail = "") {
 }
 
 export function StoreProvider({ children }) {
-  const [state, setState] = useState(hydrateState);
+  const [state, setState] = useState(REMOTE ? createRemoteState : hydrateState);
+  // Con Supabase la app espera a saber si hay una sesión abierta.
+  const [ready, setReady] = useState(!REMOTE);
+  const [syncError, setSyncError] = useState("");
+  const [saving, setSaving] = useState(0);
+  // Último estado confirmado por Supabase; los cambios se calculan contra él.
+  const syncedRef = useRef(null);
+  const queueRef = useRef(Promise.resolve());
+  const loadedForRef = useRef(null);
+  const lastLoadRef = useRef(0);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (REMOTE) {
+        const { lang, cart, draftRange } = state;
+        localStorage.setItem(PREFS_KEY, JSON.stringify({ lang, cart, draftRange }));
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      }
     } catch {
       // El prototipo puede seguir funcionando aunque el navegador bloquee localStorage.
     }
   }, [state]);
+
+  // Reemplaza los datos locales por los de Supabase.
+  const applyRemote = useCallback((userId, data) => {
+    loadedForRef.current = userId;
+    lastLoadRef.current = Date.now();
+    syncedRef.current = { users: data.users, resources: data.resources, orders: data.orders, emails: data.emails };
+    setState((prev) => {
+      const me = data.users.find((user) => user.id === userId);
+      const isAdmin = me?.role === "admin";
+      const sameUser = prev.session.userId === userId;
+      // Bodega entra al panel; si ya estaba viendo la vista de estudiante, se mantiene.
+      const view = isAdmin ? (sameUser ? prev.session.view : "admin") : "student";
+      return {
+        ...prev,
+        ...data,
+        session: { userId, view, returnUserId: userId, adminId: isAdmin ? userId : null },
+      };
+    });
+  }, []);
+
+  const reload = useCallback(async () => {
+    const userId = loadedForRef.current;
+    if (!REMOTE || !userId) return { ok: false };
+    // Espera a que terminen las escrituras pendientes para no perderlas.
+    await queueRef.current;
+    try {
+      const data = await loadRemoteData(userId);
+      if (loadedForRef.current === userId) applyRemote(userId, data);
+      return { ok: true };
+    } catch (error) {
+      setSyncError(error.message || "No se pudo cargar la información.");
+      return { ok: false };
+    }
+  }, [applyRemote]);
+
+  // Sesión de Supabase Auth: carga los datos al entrar y los borra al salir.
+  useEffect(() => {
+    if (!REMOTE) return undefined;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const userId = session?.user?.id || null;
+      if (!userId) {
+        loadedForRef.current = null;
+        syncedRef.current = null;
+        setState(clearRemoteData);
+        setReady(true);
+        return;
+      }
+      if (userId === loadedForRef.current) return;
+      loadedForRef.current = userId;
+      // Supabase recomienda no llamar a la API dentro de este callback. La
+      // carga termina aunque el efecto se desmonte (React StrictMode lo monta
+      // dos veces y la segunda suscripción no vuelve a cargar).
+      window.setTimeout(async () => {
+        try {
+          const remoteData = await loadRemoteData(userId);
+          if (loadedForRef.current === userId) applyRemote(userId, remoteData);
+        } catch (error) {
+          if (loadedForRef.current !== userId) return;
+          loadedForRef.current = null;
+          setSyncError(error.message || "No se pudo cargar la información.");
+          if (error.code === "no-profile") await supabase.auth.signOut();
+        } finally {
+          setReady(true);
+        }
+      }, 0);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [applyRemote]);
+
+  // Al volver a la pestaña se traen solicitudes nuevas (máximo cada 30 s).
+  useEffect(() => {
+    if (!REMOTE) return undefined;
+    function onVisible() {
+      if (document.visibilityState === "visible" && Date.now() - lastLoadRef.current > 30000) reload();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [reload]);
+
+  // Envía a Supabase lo que cambió desde la última versión confirmada.
+  useEffect(() => {
+    if (!REMOTE || !syncedRef.current) return;
+    const next = { users: state.users, resources: state.resources, orders: state.orders, emails: state.emails };
+    const changes = diffState(syncedRef.current, next);
+    syncedRef.current = next;
+    if (!changes.length) return;
+    setSaving((count) => count + 1);
+    queueRef.current = queueRef.current
+      .then(() => pushChanges(changes))
+      .then(() => setSyncError(""))
+      .catch(async (error) => {
+        setSyncError(error.message || "No se pudo guardar el cambio.");
+        // Vuelve al estado real de la base de datos.
+        const userId = loadedForRef.current;
+        if (!userId) return;
+        try {
+          applyRemote(userId, await loadRemoteData(userId));
+        } catch {
+          // Se mantiene el mensaje de error original.
+        }
+      })
+      .finally(() => setSaving((count) => count - 1));
+  }, [state.users, state.resources, state.orders, state.emails, applyRemote]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -208,14 +377,50 @@ export function StoreProvider({ children }) {
 
   const isAdminView = state.session.view === "admin" && currentUser?.role === "admin";
 
+  // Reservas que bloquean disponibilidad: las visibles más las de otras
+  // personas que Supabase entrega sin datos personales.
+  const availabilityOrders = useMemo(
+    () => (state.busy?.length ? [...state.orders, ...state.busy] : state.orders),
+    [state.orders, state.busy]
+  );
+
   // Mantiene sincronizado el catálogo resoluble por id con las ediciones del
   // panel (nuevas unidades, estados, recursos agregados).
   setRuntimeResources(state.resources);
 
-  const login = useCallback(
+  // Inicio de sesión con Supabase Auth (contraseña real de cada cuenta).
+  const remoteLogin = useCallback(
+    async ({ email, password }) => {
+      const normalized = (email || "").trim().toLowerCase();
+      if (!EMAIL_PATTERN.test(normalized)) return { ok: false, error: "email" };
+      if (!password) return { ok: false, error: "password" };
+      const { data, error } = await supabase.auth.signInWithPassword({ email: normalized, password });
+      if (error) {
+        if (/invalid login credentials/i.test(error.message)) return { ok: false, error: "credentials" };
+        if (/email not confirmed/i.test(error.message)) return { ok: false, error: "unconfirmed" };
+        return { ok: false, error: "network" };
+      }
+      const userId = data.user.id;
+      // Evita que el aviso de inicio de sesión cargue los datos dos veces.
+      loadedForRef.current = userId;
+      try {
+        const remoteData = await loadRemoteData(userId);
+        applyRemote(userId, remoteData);
+        setReady(true);
+        return { ok: true, user: remoteData.users.find((user) => user.id === userId) };
+      } catch (loadError) {
+        loadedForRef.current = null;
+        await supabase.auth.signOut();
+        return { ok: false, error: loadError.code === "no-profile" ? "no-profile" : "network" };
+      }
+    },
+    [applyRemote]
+  );
+
+  const localLogin = useCallback(
     ({ email, password, view = "student" }) => {
       const normalized = (email || "").trim().toLowerCase();
-      if (!/^[^@\s]+@(estud\.usfq\.edu\.ec|usfq\.edu\.ec)$/i.test(normalized)) {
+      if (!EMAIL_PATTERN.test(normalized)) {
         return { ok: false, error: "email" };
       }
       if (!password) return { ok: false, error: "password" };
@@ -240,16 +445,28 @@ export function StoreProvider({ children }) {
     [state.users]
   );
 
+  const login = REMOTE ? remoteLogin : localLogin;
+
   const demoLogin = useCallback(
     (role = "student") => {
+      if (REMOTE) return { ok: false, error: "remote" };
       const email =
         role === "admin" ? "bodega@usfq.edu.ec" : "rquezada@estud.usfq.edu.ec";
-      return login({ email, password: DEMO_PASSWORD, view: role });
+      return localLogin({ email, password: DEMO_PASSWORD, view: role });
     },
-    [login]
+    [localLogin]
   );
 
   const logout = useCallback(() => {
+    if (REMOTE) {
+      // Se limpia de inmediato para que la pantalla de acceso no vea una
+      // sesión vieja mientras Supabase cierra la sesión.
+      loadedForRef.current = null;
+      syncedRef.current = null;
+      setState(clearRemoteData);
+      supabase.auth.signOut();
+      return;
+    }
     setState((prev) => ({
       ...prev,
       session: { userId: null, view: "student", returnUserId: "u-ricardo", adminId: null },
@@ -274,7 +491,8 @@ export function StoreProvider({ children }) {
             },
           };
         }
-        const studentId = prev.session.returnUserId || "u-ricardo";
+        // Con Supabase bodega ve la vista de estudiante con su propia cuenta.
+        const studentId = REMOTE ? admin.id : prev.session.returnUserId || "u-ricardo";
         return {
           ...prev,
           session: { userId: studentId, view: "student", returnUserId: studentId, adminId },
@@ -300,7 +518,7 @@ export function StoreProvider({ children }) {
       const range = state.draftRange;
       const validation = validateRange(range, state.lang);
       if (!validation.valid) return { ok: false, error: "range" };
-      const availability = getUnitAvailability(resource, unit, validation, state.orders);
+      const availability = getUnitAvailability(resource, unit, validation, availabilityOrders);
       if (!availability.available) return { ok: false, error: availability.reason };
       if (state.cart.items.some((item) => item.unitId === unitId)) {
         return { ok: false, error: "duplicate" };
@@ -324,7 +542,7 @@ export function StoreProvider({ children }) {
       }));
       return { ok: true, item };
     },
-    [state.cart.items, state.draftRange, state.lang, state.orders]
+    [availabilityOrders, state.cart.items, state.draftRange, state.lang]
   );
 
   const removeCartItem = useCallback((itemId) => {
@@ -356,7 +574,9 @@ export function StoreProvider({ children }) {
     setState((prev) => ({ ...prev, lastCartExpired: false }));
   }, []);
 
-  const submitRequest = useCallback(() => {
+  // Devuelve una promesa: con Supabase el número de solicitud lo asigna la
+  // base de datos y la orden se guarda antes de confirmar al estudiante.
+  const submitRequest = useCallback(async () => {
     if (!currentUser) return { ok: false, error: "auth" };
     if (currentUser.blockedUntil && currentUser.blockedUntil >= todayISO()) {
       return { ok: false, error: "blocked" };
@@ -372,12 +592,19 @@ export function StoreProvider({ children }) {
         unavailable.push(item);
         continue;
       }
-      const availability = getUnitAvailability(resource, unit, validation, state.orders);
+      const availability = getUnitAvailability(resource, unit, validation, availabilityOrders);
       if (!availability.available) unavailable.push({ ...item, reason: availability.reason });
     }
     if (unavailable.length) return { ok: false, error: "unavailable", items: unavailable };
 
-    const orderId = `RES-${String(state.nextOrderNumber).padStart(4, "0")}`;
+    let orderId = `RES-${String(state.nextOrderNumber).padStart(4, "0")}`;
+    if (REMOTE) {
+      try {
+        orderId = await nextOrderId();
+      } catch {
+        return { ok: false, error: "network" };
+      }
+    }
     const order = {
       id: orderId,
       userId: currentUser.id,
@@ -407,15 +634,38 @@ export function StoreProvider({ children }) {
       rejectionReason: "",
       cancellationReason: "",
     };
+    const email = buildEmail("created", order, currentUser);
+
+    if (REMOTE) {
+      // Se guarda primero: si la base de datos la rechaza (cuenta bloqueada,
+      // recurso solo para profesores…), el carrito queda intacto.
+      try {
+        await queueRef.current;
+        await pushChanges([
+          { table: "orders", op: "insert", row: orderToRow(order) },
+          { table: "notifications", op: "insert", row: emailToRow(email) },
+        ]);
+      } catch (error) {
+        return { ok: false, error: "server", message: error.message };
+      }
+      if (syncedRef.current) {
+        syncedRef.current = {
+          ...syncedRef.current,
+          orders: [order, ...syncedRef.current.orders],
+          emails: [email, ...syncedRef.current.emails],
+        };
+      }
+    }
+
     setState((prev) => ({
       ...prev,
       orders: [order, ...prev.orders],
       cart: { items: [], note: "", updatedAt: null },
-      nextOrderNumber: prev.nextOrderNumber + 1,
-      emails: [buildEmail("created", order, currentUser), ...prev.emails].slice(0, 60),
+      nextOrderNumber: REMOTE ? prev.nextOrderNumber : prev.nextOrderNumber + 1,
+      emails: [email, ...prev.emails].slice(0, 60),
     }));
     return { ok: true, order };
-  }, [currentUser, state.cart, state.draftRange, state.lang, state.nextOrderNumber, state.orders]);
+  }, [availabilityOrders, currentUser, state.cart, state.draftRange, state.lang, state.nextOrderNumber]);
 
   const cancelOrder = useCallback(
     (orderId) => {
@@ -812,7 +1062,7 @@ export function StoreProvider({ children }) {
   }, []);
 
   const addUser = useCallback(
-    (payload) => {
+    async (payload) => {
       const email = (payload.email || "").trim().toLowerCase();
       if (!/^[^@\s]+@(estud\.usfq\.edu\.ec|usfq\.edu\.ec)$/i.test(email)) {
         return { ok: false, error: "email" };
@@ -822,6 +1072,17 @@ export function StoreProvider({ children }) {
       }
       if (!payload.name?.trim()) return { ok: false, error: "name" };
       const role = payload.role || "student";
+      if (REMOTE) {
+        // La cuenta de Supabase Auth la crea una Edge Function con la clave
+        // de servicio; el navegador nunca la tiene.
+        const result = await createAccount({ ...payload, email, name: payload.name.trim(), role });
+        if (!result.ok) return result;
+        if (syncedRef.current) {
+          syncedRef.current = { ...syncedRef.current, users: [...syncedRef.current.users, result.user] };
+        }
+        setState((prev) => ({ ...prev, users: [...prev.users, result.user] }));
+        return result;
+      }
       const user = {
         id: uniqueId("u"),
         name: payload.name.trim(),
@@ -928,6 +1189,8 @@ export function StoreProvider({ children }) {
   }, []);
 
   const resetDemo = useCallback(() => {
+    // Con Supabase los datos son reales: no hay restablecimiento.
+    if (REMOTE) return { ok: false, error: "remote" };
     const seed = createSeedState();
     setState(seed);
     return { ok: true };
@@ -937,6 +1200,13 @@ export function StoreProvider({ children }) {
     state,
     currentUser,
     isAdminView,
+    remote: REMOTE,
+    ready,
+    saving: saving > 0,
+    syncError,
+    clearSyncError: () => setSyncError(""),
+    reload,
+    availabilityOrders,
     login,
     demoLogin,
     logout,

@@ -375,7 +375,7 @@ export const RESOURCES = [
 let runtimeResources = RESOURCES;
 
 export function setRuntimeResources(resources) {
-  if (Array.isArray(resources) && resources.length) runtimeResources = resources;
+  if (Array.isArray(resources)) runtimeResources = resources;
 }
 
 export function getResource(id) {
