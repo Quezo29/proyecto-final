@@ -259,7 +259,14 @@ function literal(value) {
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") return String(value);
   if (typeof value === "object") return `${literal(JSON.stringify(value))}::jsonb`;
-  return `'${String(value).replace(/'/g, "''")}'`;
+  const text = String(value);
+  // Los saltos de línea van escapados (E'...\n...') para que cada fila quede
+  // en una sola línea: así el SQL se puede pegar o teclear sin alterarse.
+  if (/[\n\r]/.test(text)) {
+    const escaped = text.replace(/\\/g, "\\\\").replace(/'/g, "''").replace(/\r?\n/g, "\\n").replace(/\r/g, "\\n");
+    return `E'${escaped}'`;
+  }
+  return `'${text.replace(/'/g, "''")}'`;
 }
 
 function insert(table, rows, conflict) {

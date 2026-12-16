@@ -268,7 +268,7 @@ begin
     execute format('create policy "catalogo: leer" on public.%I for select to authenticated using (true)', t);
     execute format('drop policy if exists "catalogo: admin escribe" on public.%I', t);
     execute format('create policy "catalogo: admin escribe" on public.%I for all to authenticated '
-                   'using (public.is_admin()) with check (public.is_admin())', t);
+                   || 'using (public.is_admin()) with check (public.is_admin())', t);
   end loop;
 end $$;
 
@@ -303,3 +303,15 @@ revoke execute on function public.booked_slots() from public, anon;
 grant execute on function public.next_order_id() to authenticated;
 grant execute on function public.booked_slots() to authenticated;
 grant usage on sequence public.order_number_seq to authenticated;
+
+-- Permisos de tabla. Los proyectos nuevos de Supabase ya no los dan solos:
+-- sin ellos la API responde 403 aunque las políticas lo permitan. Se da a
+-- "authenticated" solo lo que cubren las políticas de arriba (RLS sigue
+-- filtrando las filas) y nada a "anon": la app exige iniciar sesión.
+-- "service_role" lo usa la Edge Function admin-create-user en el servidor.
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.resource_categories, public.resources, public.resource_units to authenticated;
+grant select, insert, update on public.orders to authenticated;
+grant select, insert on public.notifications to authenticated;
+grant select, insert, update, delete on public.profiles, public.resource_categories, public.resources,
+  public.resource_units, public.orders, public.notifications to service_role;

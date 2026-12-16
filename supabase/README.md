@@ -78,13 +78,18 @@ npx supabase login
 ```
 
 ```powershell
-npx supabase functions deploy admin-create-user --project-ref TU-PROJECT-REF
+npx supabase functions deploy admin-create-user --no-verify-jwt --project-ref TU-PROJECT-REF
 ```
 
 El `project-ref` es el código de la URL (`https://<project-ref>.supabase.co`).
 También se puede crear desde Supabase → **Edge Functions** → **Deploy a new
 function** → **Via Editor**, con el nombre `admin-create-user` y el contenido de
-`functions/admin-create-user/index.ts`.
+`functions/admin-create-user/index.ts`. En ese caso, en **Settings** de la
+función, desactiva **Verify JWT with legacy secret** y guarda.
+
+La verificación del gateway va apagada porque los proyectos nuevos firman las
+sesiones con claves JWT nuevas y el gateway las rechazaría. La función valida
+la sesión por su cuenta y exige rol de administrador.
 
 Sin la función, crea las cuentas como en el paso 3 y ajusta rol, semestre y
 materias desde **Usuarios** en el panel.

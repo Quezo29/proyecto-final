@@ -290,6 +290,8 @@ export function StoreProvider({ children }) {
         loadedForRef.current = null;
         syncedRef.current = null;
         setState(clearRemoteData);
+        // Un aviso de la sesión anterior (p. ej. un inicio fallido) ya no aplica.
+        setSyncError("");
         setReady(true);
         return;
       }
