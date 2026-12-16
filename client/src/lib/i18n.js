@@ -928,10 +928,14 @@ Object.assign(EN, {
     "Your account is blocked until {date}. You can browse the catalog but not make reservations. Contact Bodega COCOA.",
   "Tu cuenta está bloqueada hasta el {date}. No puedes crear reservas. Contacta a Bodega COCOA.":
     "Your account is blocked until {date}. You can't make reservations. Contact Bodega COCOA.",
-  "Revisa el horario en el catálogo: el rango elegido no es válido.":
-    "Check the schedule in the catalog: the chosen range isn't valid.",
-  "Este recurso solo se devuelve hasta las 17:20. Cambia la hora de devolución en el catálogo.":
-    "This resource must be returned by 17:20. Change the return time in the catalog.",
+  "Este recurso solo se devuelve hasta las 17:20. Cambia la hora de devolución.":
+    "This resource must be returned by 17:20. Change the return time.",
+  "Fechas de retiro y devolución": "Pickup and return dates",
+  "No hay unidades libres para este horario. Prueba con otras fechas.":
+    "No units are free at this time. Try other dates.",
+  "Este horario aplica a todos los ítems de tu carrito.":
+    "This schedule applies to every item in your cart.",
+  "Agregado al carrito. Puedes seguir agregando ítems.": "Added to cart. You can keep adding items.",
   "Este espacio ya está reservado en ese horario.": "This space is already booked at that time.",
   "Solo se devuelve hasta las 17:20.": "Must be returned by 17:20.",
   "Contraseña incorrecta.": "Incorrect password.",
